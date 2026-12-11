@@ -1,0 +1,55 @@
+EQUIPES - messagerie, appels et visio entre vrais comptes
+==========================================================
+
+Il y a 2 parties :
+  1) LE SERVEUR  : garde les comptes, les contacts, les messages, et met les gens en relation
+                   pour les appels. Il tourne sur UN seul ordinateur (ou en ligne).
+  2) L'APPLI     : la fenetre Equipes que chacun lance sur son ordinateur.
+
+INSTALLATION (une fois, sur chaque ordinateur)
+  - Node.js doit etre installe (c'est deja le cas sur ton PC).
+  - Double-clique sur "Installer.bat". Le telechargement prend quelques minutes.
+
+LANCEMENT
+  1) Sur l'ordinateur qui fait serveur : rien a faire, "Equipes.bat" demarre le serveur tout seul (cache).
+     Pour qu'il soit TOUJOURS actif, meme sans ouvrir l'appli : double-clique UNE FOIS sur "Serveur-demarrage-auto.bat".
+     ("Serveur-arret.bat" l'arrete et annule le demarrage automatique. "Serveur.bat" sert seulement a voir les messages du serveur.)
+  2) Sur chaque ordinateur : double-clique sur "Equipes.bat".
+  3) Sur l'ecran de connexion, en bas, "Adresse du serveur" :
+       - meme ordinateur que le serveur : ws://localhost:8080
+       - autre ordinateur du meme wifi / reseau : ws://ADRESSE-IP-DU-PC-SERVEUR:8080
+         (adresse IP : tape "ipconfig" dans l'invite de commandes, ligne "Adresse IPv4")
+       - par Internet : voir plus bas.
+  4) Clique sur "Creer un compte" (Nom, Prenom, Age, Ville, E-mail, mot de passe), puis connecte-toi
+     avec ton PRENOM et ton mot de passe. Chaque prenom est unique.
+  5) Page Contacts > "+ Ajouter un contact" : tape le prenom du compte de ton ami. Il peut aussi
+     t'ecrire en premier, tu apparais alors dans ses contacts.
+
+POUR TESTER SEUL avec 2 comptes sur le meme PC : lance "Equipes.bat" puis "Equipes-2eme-compte.bat".
+
+AUTORISATIONS : la premiere fois, Windows peut demander d'autoriser Node.js dans le pare-feu
+(pour le serveur) : accepte "reseaux prives". Camera et micro : verifie dans Windows
+Parametres > Confidentialite que les applications de bureau peuvent y acceder.
+
+PAR INTERNET (amis a distance)
+  Le serveur doit etre joignable depuis Internet. Deux possibilites :
+  a) Heberger le dossier "server" chez un hebergeur Node.js (Render, Railway, Fly.io...). Ils donnent une
+     adresse en https : dans l'appli, ecris-la avec "wss://" au debut, par exemple wss://mon-serveur.onrender.com
+     (le serveur lit le port tout seul). C'est la solution recommandee : la connexion est chiffree.
+  b) Ouvrir le port 8080 sur ta box vers ton PC. Moins sur : les mots de passe passent sans chiffrement.
+  Les appels et la video passent directement d'un ordinateur a l'autre (chiffres). Derriere certains
+  reseaux (entreprise, ecole, 4G) la connexion directe peut etre bloquee : il faudrait alors un serveur TURN.
+
+DONNEES : les comptes et messages sont dans server\data.json (mots de passe brouilles, jamais en clair).
+Sauvegarde ce fichier pour ne rien perdre.
+
+LIMITES : fichiers joints 1,5 Mo maximum. Appels a 2 personnes (pas de reunion a plusieurs).
+
+INSTALLATEURS (dossier "dist")
+  - Equipes-1.0.0-Windows.exe      : appli Windows autonome (double-clic, rien a installer). C'est la partie CLIENT.
+  - Equipes-1.0.0-Linux.AppImage   : Linux, rends-le executable (clic droit > Proprietes) puis double-clic.
+  - Equipes-1.0.0-Linux.deb        : Linux Debian/Ubuntu/Mint : sudo apt install ./Equipes-1.0.0-Linux.deb
+  - Pour un vrai installateur Windows "Setup" : double-clique sur "Creer-installateur-windows.bat" (il le cree
+    dans le dossier dist, quelques minutes).
+  Ces installateurs contiennent l'APPLI. Le SERVEUR reste a part (dossier "server", Node.js requis) :
+  un seul ordinateur le fait tourner, les autres n'ont besoin que de l'appli.

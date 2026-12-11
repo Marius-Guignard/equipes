@@ -1,0 +1,29 @@
+METTRE EQUIPES EN LIGNE (pour s'appeler d'un wifi different)
+=============================================================
+
+Ce qui est pret : le dossier "serveur-en-ligne" (serveur + fichiers pour l'hebergeur Fly.io)
+et le fichier "renderer\config.js" (ou on met l'adresse du serveur pour que l'appli s'y connecte seule).
+
+ETAPE 1 - Le relais pour les appels (gratuit)
+  1. Va sur https://www.metered.ca/tools/openrelay/ et cree un compte gratuit.
+  2. Dans ton tableau de bord, cree un "TURN credential" : note l'adresse (turn:...), le nom d'utilisateur et le mot de passe.
+
+ETAPE 2 - Le serveur en ligne (Fly.io, il demande une carte bancaire pour creer le compte)
+  1. Cree un compte sur https://fly.io puis installe "flyctl" (https://fly.io/docs/flyctl/install/).
+  2. Ouvre une invite de commandes dans E:\Mes projets\Teams\serveur-en-ligne
+  3. Tape : fly auth login
+  4. Choisis un nom unique et mets-le dans fly.toml (ligne app = "...").
+  5. Tape : fly launch --no-deploy --copy-config
+  6. Tape : fly volumes create equipes_data --size 1 --region cdg
+     (c'est le disque qui garde les comptes et les messages)
+  7. Tape : fly secrets set TURN_URLS="turn:ADRESSE:80,turn:ADRESSE:443" TURN_USER="..." TURN_PASS="..."
+  8. Tape : fly deploy
+  Ton adresse sera : wss://TON-NOM.fly.dev
+
+ETAPE 3 - Brancher l'appli
+  1. Ouvre renderer\config.js et mets : window.EQUIPES_CONFIG = { server: 'wss://TON-NOM.fly.dev' };
+  2. Double-clique sur Creer-installateur-windows.bat : le nouvel installateur est dans dist.
+  3. Donne cet installateur a tes proches. Plus de champ "serveur" : ils creent leur compte et c'est parti.
+
+Attention : si tu changes config.js, il faut refaire les installateurs.
+Le serveur de ton PC (Serveur.bat) n'est plus utile une fois le serveur en ligne en marche.

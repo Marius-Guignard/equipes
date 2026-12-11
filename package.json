@@ -1,0 +1,61 @@
+{
+  "name": "equipes",
+  "version": "1.0.0",
+  "description": "Équipes - messagerie, appels et visio",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "start2": "electron . --user-data-dir=profil2",
+    "serveur": "node server/server.js",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:linux": "electron-builder --linux AppImage deb"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "Marius",
+  "build": {
+    "appId": "fr.marius.equipes",
+    "productName": "Equipes",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Network",
+      "maintainer": "Marius <equipes@example.com>",
+      "synopsis": "Messagerie, appels et visio"
+    }
+  },
+  "homepage": "https://example.com/equipes"
+}
