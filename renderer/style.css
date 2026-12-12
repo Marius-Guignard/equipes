@@ -67,7 +67,8 @@ html,body{margin:0;height:100%;background:#2a0845;overflow:hidden;font:16px syst
 .hr em{display:block;font-style:normal;font-size:1.45cqw}
 .hr em.g{color:#3b9d78}.hr em.r{color:#ff3b30}
 /* paramètres */
-#setui{position:absolute;inset:0;display:none}
+#setui{position:absolute;inset:0;display:none;pointer-events:none}
+#setui>*{pointer-events:auto}
 .tn{position:absolute;background:#ffffffe0;border-radius:20px;padding:.3cqw 1cqw;font-size:1.3cqw;display:none;gap:.6cqw;align-items:center;z-index:2}
 .tn button{border:0;background:#f22b5b;color:#fff;border-radius:50%;width:2cqw;height:2cqw;cursor:pointer;font-size:1cqw}
 /* connexion */
