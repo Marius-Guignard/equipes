@@ -12,10 +12,16 @@ const ICE_SERVERS = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.goog
 if (process.env.TURN_URLS) ICE_SERVERS.push({ urls: process.env.TURN_URLS.split(',').map(x => x.trim()).filter(Boolean), username: process.env.TURN_USER || '', credential: process.env.TURN_PASS || '' });
 const FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 
-let db = { users: {}, messages: [], calls: [] };
+// Fichiers envoyés (moins de 4 Go chacun), gardés sur le disque du serveur
+const MAX_FILE = 4 * 1024 ** 3 - 1;
+const FILES_DIR = process.env.FILES_DIR || path.join(path.dirname(FILE), 'fichiers');
+fs.mkdirSync(FILES_DIR, { recursive: true });
+for (const n of fs.readdirSync(FILES_DIR)) if (n.endsWith('.part')) fs.unlink(path.join(FILES_DIR, n), () => {});
+
+let db = { users: {}, messages: [], calls: [], files: {} };
 try {
   const d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  db.users = d.users || {}; db.messages = d.messages || []; db.calls = d.calls || [];
+  db.users = d.users || {}; db.messages = d.messages || []; db.calls = d.calls || []; db.files = d.files || {};
 } catch (e) { /* premier lancement */ }
 
 let saveTimer = null;
@@ -152,19 +158,30 @@ function handle(ws, m, ip) {
       sendTo(k, { type: 'contact_removed', pre: c });
       break;
     }
+    case 'dl': {
+      const f = db.files[String(m.id || '')];
+      if (!f || !f.to || (f.owner !== k && f.to !== k)) return send(ws, { type: 'error', msg: 'Fichier introuvable.' });
+      const ticket = rid();
+      tickets.set(ticket, { id: String(m.id), exp: Date.now() + 10 * 60000 });
+      return send(ws, { type: 'dl', id: String(m.id), ticket });
+    }
     case 'msg': {
       const to = K(m.to), t = db.users[to];
       if (!t) return send(ws, { type: 'error', msg: 'Destinataire inconnu.' });
       const text = String(m.text || '').slice(0, 4000);
       let file = null;
-      if (m.file && typeof m.file.data === 'string') {
-        if (m.file.data.length > 2.2e6) return send(ws, { type: 'error', msg: 'Fichier trop gros (1,5 Mo maximum).' });
-        file = { name: String(m.file.name || 'fichier').slice(0, 120), size: +m.file.size || 0, data: m.file.data };
+      if (m.file) {
+        const f = db.files[String(m.file.id || '')];
+        if (!f || f.owner !== k || f.to) return send(ws, { type: 'error', msg: 'Fichier introuvable : réessaie l’envoi.' });
+        f.to = to;
+        file = { id: String(m.file.id), name: f.name, size: f.size };
       }
       if (!text && !file) return;
       const msg = { id: rid(), from: k, to, text, file, ts: Date.now() };
       db.messages.push(msg);
-      if (db.messages.length > 20000) db.messages.splice(0, db.messages.length - 20000);
+      if (db.messages.length > 20000) {
+        for (const o of db.messages.splice(0, db.messages.length - 20000)) if (o.file && o.file.id) dropFile(o.file.id);
+      }
       let newForTarget = false;
       if (!u.contacts.includes(to)) { u.contacts.push(to); }
       if (!t.contacts.includes(k)) { t.contacts.push(k); newForTarget = true; }
@@ -207,10 +224,108 @@ function handle(ws, m, ip) {
   }
 }
 
+const tickets = new Map();   // billet de téléchargement -> { id, exp }
+const upCount = new Map();  // envois en cours par personne
+
+function dropFile(id) {
+  delete db.files[id];
+  fs.unlink(path.join(FILES_DIR, id), () => {});
+}
+function cors(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'x-user, x-token, x-name, content-type');
+}
+function jr(res, code, o) {
+  if (res.headersSent) return;
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'connection': code >= 400 ? 'close' : 'keep-alive' });
+  res.end(JSON.stringify(o));
+}
+function authHttp(req) {
+  let pre = ''; try { pre = decodeURIComponent(String(req.headers['x-user'] || '')); } catch (e) { }
+  const u = db.users[K(pre)];
+  if (!u || !(u.tokens || []).includes(sha(String(req.headers['x-token'] || '')))) return null;
+  return K(u.pre);
+}
+function enoughSpace(size, cb) {
+  fs.statfs(FILES_DIR, (err, st) => cb(err || st.bavail * st.bsize >= size + 1024 ** 3));
+}
+function handleCheck(req, res, url) {
+  const k = authHttp(req); if (!k) return jr(res, 401, { error: 'Connexion requise.' });
+  const size = +url.searchParams.get('size');
+  if (!(size > 0)) return jr(res, 400, { error: 'Fichier vide.' });
+  if (size > MAX_FILE) return jr(res, 413, { error: 'Fichier trop gros (moins de 4 Go).' });
+  enoughSpace(size, ok => ok === true ? jr(res, 200, { ok: true }) : jr(res, 507, { error: 'Plus assez de place sur le serveur.' }));
+}
+function handleUpload(req, res) {
+  const k = authHttp(req); if (!k) { req.resume(); return jr(res, 401, { error: 'Connexion requise.' }); }
+  const size = +req.headers['content-length'];
+  if (!(size > 0)) { req.resume(); return jr(res, 411, { error: 'Fichier vide ou taille inconnue.' }); }
+  if (size > MAX_FILE) { req.resume(); return jr(res, 413, { error: 'Fichier trop gros (moins de 4 Go).' }); }
+  if ((upCount.get(k) || 0) >= 3) { req.resume(); return jr(res, 429, { error: 'Trop d’envois en même temps.' }); }
+  let name = 'fichier'; try { name = decodeURIComponent(String(req.headers['x-name'] || 'fichier')); } catch (e) { }
+  name = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 120) || 'fichier';
+  enoughSpace(size, ok => {
+    if (ok !== true) { req.resume(); return jr(res, 507, { error: 'Plus assez de place sur le serveur.' }); }
+    const id = rid(), tmp = path.join(FILES_DIR, id + '.part'), out = fs.createWriteStream(tmp);
+    upCount.set(k, (upCount.get(k) || 0) + 1);
+    let got = 0, over = false, ended = false;
+    const release = () => { if (ended) return; ended = true; upCount.set(k, Math.max(0, (upCount.get(k) || 1) - 1)); };
+    const fail = (code, msg) => { release(); out.destroy(); fs.unlink(tmp, () => { }); jr(res, code, { error: msg }); };
+    req.on('data', c => { got += c.length; if (got > size && !over) { over = true; req.unpipe(out); fail(413, 'Fichier trop gros.'); } });
+    req.on('close', () => { if (!req.complete) fail(400, 'Envoi interrompu.'); });
+    req.on('error', () => fail(400, 'Envoi interrompu.'));
+    out.on('error', () => fail(500, 'Erreur d’écriture sur le serveur.'));
+    out.on('finish', () => {
+      if (over || ended) return;
+      if (got !== size) return fail(400, 'Envoi incomplet.');
+      fs.rename(tmp, path.join(FILES_DIR, id), err => {
+        if (err) return fail(500, 'Erreur d’écriture sur le serveur.');
+        release();
+        db.files[id] = { owner: k, name, size, ts: Date.now(), to: null }; save();
+        jr(res, 200, { id, name, size });
+      });
+    });
+    req.pipe(out);
+  });
+}
+function handleDownload(req, res, id, url) {
+  const tk = tickets.get(url.searchParams.get('ticket') || '');
+  if (!tk || tk.id !== id || tk.exp < Date.now()) return jr(res, 403, { error: 'Lien expiré : relance le téléchargement.' });
+  const f = db.files[id]; if (!f) return jr(res, 404, { error: 'Fichier introuvable.' });
+  const p = path.join(FILES_DIR, id);
+  fs.stat(p, (err, st) => {
+    if (err) return jr(res, 404, { error: 'Fichier introuvable.' });
+    let start = 0, end = st.size - 1, code = 200;
+    const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (r && (r[1] || r[2])) {
+      if (r[1] === '') { start = Math.max(0, st.size - +r[2]); } else { start = +r[1]; if (r[2]) end = Math.min(end, +r[2]); }
+      if (start > end || start >= st.size) { res.writeHead(416, { 'content-range': 'bytes */' + st.size }); return res.end(); }
+      code = 206;
+    }
+    const h = {
+      'content-type': 'application/octet-stream', 'content-length': end - start + 1, 'accept-ranges': 'bytes',
+      'content-disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(f.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16)),
+    };
+    if (code === 206) h['content-range'] = `bytes ${start}-${end}/${st.size}`;
+    res.writeHead(code, h);
+    fs.createReadStream(p, { start, end }).on('error', () => res.destroy()).pipe(res);
+  });
+}
+
 const server = http.createServer((req, res) => {
+  cors(res);
+  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+  let url; try { url = new URL(req.url, 'http://x'); } catch (e) { return jr(res, 400, {}); }
+  if (req.method === 'PUT' && url.pathname === '/upload') return handleUpload(req, res);
+  if (req.method === 'GET' && url.pathname === '/check') return handleCheck(req, res, url);
+  const m = /^\/file\/([a-f0-9]{32})$/.exec(url.pathname);
+  if (req.method === 'GET' && m) return handleDownload(req, res, m[1], url);
   res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
   res.end('Serveur Équipes en marche.');
 });
+server.requestTimeout = 0;   // les gros envois peuvent durer longtemps
+server.timeout = 0;
 const wss = new WebSocketServer({ server, maxPayload: 4 * 1024 * 1024 });
 
 wss.on('connection', (ws, req) => {
@@ -233,6 +348,14 @@ wss.on('connection', (ws, req) => {
     } }
   });
 });
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [t, v] of tickets) if (v.exp < now) tickets.delete(t);
+  let ch = false;
+  for (const [id, f] of Object.entries(db.files)) if (!f.to && f.ts < now - 3600000) { dropFile(id); ch = true; }   // envoyés mais jamais joints à un message
+  if (ch) save();
+}, 600000);
 
 setInterval(() => {
   for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); }

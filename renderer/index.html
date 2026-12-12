@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src ws: wss:; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src ws: wss: http: https:; script-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Équipes</title>
 <link rel="stylesheet" href="style.css">
@@ -69,8 +69,8 @@
 
 <div id="call"><div style="padding:14px 22px;display:flex;justify-content:space-between"><b id="ctitle"></b><span id="ctime">00:00</span></div>
  <div id="grid">
-  <div class="tile" id="rt"><video id="rv" autoplay playsinline></video><div class="av2" id="rav"></div><em id="rn"></em></div>
-  <div class="tile" id="lt"><video id="lv" autoplay playsinline muted></video><div class="av2" id="lav"></div><em>Vous</em></div>
+  <div class="tile" id="rt"><video id="rv" autoplay playsinline muted></video><audio id="ra" autoplay></audio><b class="lvl" id="rlvl" title="Son reçu"></b><div class="av2" id="rav"></div><em id="rn"></em></div>
+  <div class="tile" id="lt"><video id="lv" autoplay playsinline muted></video><b class="lvl" id="llvl" title="Ton micro"></b><div class="av2" id="lav"></div><em>Vous</em></div>
  </div>
  <div id="ctl"><button id="bmic">🎤 Micro</button><button id="bcam">📷 Caméra</button><button class="end" id="bend">Raccrocher</button></div></div>
 

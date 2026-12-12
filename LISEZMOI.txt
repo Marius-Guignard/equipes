@@ -11,9 +11,7 @@ INSTALLATION (une fois, sur chaque ordinateur)
   - Double-clique sur "Installer.bat". Le telechargement prend quelques minutes.
 
 LANCEMENT
-  1) Sur l'ordinateur qui fait serveur : rien a faire, "Equipes.bat" demarre le serveur tout seul (cache).
-     Pour qu'il soit TOUJOURS actif, meme sans ouvrir l'appli : double-clique UNE FOIS sur "Serveur-demarrage-auto.bat".
-     ("Serveur-arret.bat" l'arrete et annule le demarrage automatique. "Serveur.bat" sert seulement a voir les messages du serveur.)
+  1) Sur l'ordinateur qui fait serveur : double-clique sur "Serveur.bat" et laisse la fenetre ouverte.
   2) Sur chaque ordinateur : double-clique sur "Equipes.bat".
   3) Sur l'ecran de connexion, en bas, "Adresse du serveur" :
        - meme ordinateur que le serveur : ws://localhost:8080
@@ -45,11 +43,21 @@ Sauvegarde ce fichier pour ne rien perdre.
 
 LIMITES : fichiers joints 1,5 Mo maximum. Appels a 2 personnes (pas de reunion a plusieurs).
 
-INSTALLATEURS (dossier "dist")
-  - Equipes-1.0.0-Windows.exe      : appli Windows autonome (double-clic, rien a installer). C'est la partie CLIENT.
-  - Equipes-1.0.0-Linux.AppImage   : Linux, rends-le executable (clic droit > Proprietes) puis double-clic.
-  - Equipes-1.0.0-Linux.deb        : Linux Debian/Ubuntu/Mint : sudo apt install ./Equipes-1.0.0-Linux.deb
-  - Pour un vrai installateur Windows "Setup" : double-clique sur "Creer-installateur-windows.bat" (il le cree
-    dans le dossier dist, quelques minutes).
-  Ces installateurs contiennent l'APPLI. Le SERVEUR reste a part (dossier "server", Node.js requis) :
-  un seul ordinateur le fait tourner, les autres n'ont besoin que de l'appli.
+FICHIERS (moins de 4 Go)
+------------------------
+Le trombone envoie des fichiers jusqu'a 4 Go. Ils sont gardes sur le PC serveur, dans le dossier
+server\fichiers (verifie qu'il y a assez de place sur le disque). Pour que ca marche, le serveur
+ET toutes les applis doivent etre a jour : relance le serveur (Serveur-arret.bat puis
+Serveur-demarrage-auto.bat) et reinstalle la nouvelle version de l'appli.
+
+PUBLIER UNE NOUVELLE VERSION (Publier-Equipes.bat)
+-------------------------------------------------
+1. Premiere fois : double-clique sur Publier-Equipes.bat. Il ouvre la page GitHub pour creer un "jeton".
+   Copie-le dans un fichier token-github.txt (dans ce dossier). Ne le montre a personne.
+2. Ensuite, a chaque nouvelle version : double-clique sur Publier-Equipes.bat, valide le numero de version
+   et ecris en une phrase ce qui change. Le script envoie le code sur GitHub ; GitHub fabrique tout seul les
+   installateurs Windows et Linux (5 a 10 minutes) et les met dans la page Releases.
+3. Les ordinateurs qui ont l'appli installee la mettent a jour d'eux-memes a leur prochain lancement.
+   Important : la premiere version avec mise a jour automatique doit etre installee a la main une fois
+   (telechargee depuis la page Releases). Le fichier Windows "sans installation" ne se met pas a jour tout seul.
+   Avec le .deb, l'appli demande le mot de passe de l'ordinateur pour installer la mise a jour. Le serveur, lui, se met a jour a la main (Serveur-arret.bat puis Serveur-demarrage-auto.bat).

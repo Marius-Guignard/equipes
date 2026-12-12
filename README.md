@@ -6,8 +6,10 @@ Messagerie avec appels audio et vidéo, pour Windows et Linux.
 
 Va dans l'onglet **Releases** de ce dépôt et télécharge le fichier de ton système :
 
-- Windows : `Equipes Setup 1.0.0.exe` (installateur) ou `Equipes-1.0.0-Windows.exe` (sans installation)
-- Linux : `Equipes-1.0.0-Linux.AppImage` ou `Equipes-1.0.0-Linux.deb`
+- Windows : `Equipes-Setup-X.Y.Z.exe`
+- Linux : `Equipes-X.Y.Z-linux.AppImage` (rends-le exécutable puis double-clique) ou `Equipes-X.Y.Z-linux.deb`
+
+L'appli installée vérifie toute seule, à chaque lancement, s'il existe une nouvelle version sur GitHub. Elle la télécharge et propose de redémarrer pour l'installer (Windows installé avec le Setup, Linux avec l'AppImage ou le .deb ; avec le .deb, le mot de passe de l'ordinateur est demandé pour installer).
 
 ## Se connecter
 

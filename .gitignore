@@ -1,0 +1,9 @@
+*.log
+dist/
+node_modules/
+profil2/
+server/data.json
+server/fichiers/
+serveur-en-ligne/data.json
+serveur-en-ligne/fichiers/
+token-github*

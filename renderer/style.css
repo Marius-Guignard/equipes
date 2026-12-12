@@ -107,3 +107,12 @@ dialog::backdrop{background:#0008}dialog input{width:100%;padding:9px;font:inher
 dialog label{display:block;font-size:14px}
 dialog .r{color:#1a0030;font-size:16px}dialog .av{width:44px;height:44px;font-size:15px}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#2b0a55;color:#fff;border:2px solid #f22b5b;border-radius:12px;padding:10px 18px;display:none;z-index:20;max-width:80vw}
+
+#upl{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:#2b0a55;color:#fff;border:2px solid #f22b5b;border-radius:12px;padding:8px 14px;z-index:25;width:min(560px,86vw);display:flex;align-items:center;gap:10px;font-size:14px}
+#upl span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#upl i{display:block;width:120px;height:8px;background:#1a0536;border-radius:5px;overflow:hidden}
+#upl u{display:block;height:100%;width:0;background:#f22b5b;text-decoration:none}
+#upl button{background:none;border:0;color:#fff;font-size:16px;cursor:pointer}
+
+.lvl{position:absolute;right:12px;bottom:10px;z-index:2;font-size:12px;font-weight:400;letter-spacing:1px;text-shadow:0 1px 3px #000;color:#9be28f}
+.lvl.off{color:#ff9aa8}

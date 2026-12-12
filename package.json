@@ -1,6 +1,6 @@
 {
   "name": "equipes",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Équipes - messagerie, appels et visio",
   "main": "main.js",
   "scripts": {
@@ -8,10 +8,12 @@
     "start2": "electron . --user-data-dir=profil2",
     "serveur": "node server/server.js",
     "dist:win": "electron-builder --win nsis --x64",
-    "dist:linux": "electron-builder --linux AppImage deb"
+    "dist:linux": "electron-builder --linux AppImage deb",
+    "publier": "node publier.js"
   },
   "dependencies": {
-    "ws": "^8.23.2"
+    "ws": "^8.23.2",
+    "electron-updater": "^6.6.2"
   },
   "devDependencies": {
     "electron": "^45.0.0",
@@ -45,7 +47,8 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "artifactName": "Equipes-Setup-${version}.${ext}"
     },
     "linux": {
       "target": [
@@ -55,7 +58,16 @@
       "category": "Network",
       "maintainer": "Marius <equipes@example.com>",
       "synopsis": "Messagerie, appels et visio"
-    }
+    },
+    "artifactName": "Equipes-${version}-${os}.${ext}",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Marius-Guignard",
+        "repo": "equipes",
+        "releaseType": "release"
+      }
+    ]
   },
-  "homepage": "https://example.com/equipes"
+  "homepage": "https://github.com/Marius-Guignard/equipes"
 }
