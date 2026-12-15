@@ -1,6 +1,6 @@
 {
   "name": "equipes",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Équipes - messagerie, appels et visio",
   "main": "main.js",
   "scripts": {
@@ -29,6 +29,7 @@
     },
     "files": [
       "main.js",
+      "preload.js",
       "renderer/**/*",
       "package.json"
     ],

@@ -450,6 +450,7 @@ async function onRtc(from, d, name) {
     $('#incav').style.background = colorOf(c.pre); $('#incav').textContent = ini(c);
     $('#inct').innerHTML = `<b>${esc(full(c))}</b><br>vous appelle (${d.kind == 'video' ? 'appel vidéo' : 'appel audio'})`;
     $('#inc').classList.add('on'); ring('in', 15);
+    try { window.equipes && window.equipes.appelEntrant(); } catch (e) { }
     R.ringT = setTimeout(() => { if (R.state == 'ringing') cleanup(); }, 15000);
     return;
   }
