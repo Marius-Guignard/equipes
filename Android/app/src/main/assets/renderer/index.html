@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src ws: wss: http: https:; script-src 'self'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Équipes</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="phone.css">
+</head>
+<body>
+<div id="wrap">
+ <img id="bg" src="accueil.jpg" alt="">
+ <input id="q" placeholder="chercher un contact…" autocomplete="off">
+ <div id="res"></div><div id="micdot"></div><div id="badge"></div>
+
+ <button class="hs" data-a="calls" title="Appels" style="left:2.4%;top:16%;width:6.6%;height:11.5%"></button>
+ <button class="hs" data-a="video" title="Appels vidéo" style="left:2.4%;top:29.7%;width:6.6%;height:11.5%"></button>
+ <button class="hs" data-a="contacts" title="Contacts" style="left:2.4%;top:42.5%;width:6.6%;height:11.5%"></button>
+ <button class="hs" data-a="notifs" title="Notifications" style="left:2.4%;top:54.5%;width:6.6%;height:11.5%"></button>
+ <button class="hs" data-a="home" title="Accueil" style="left:2.4%;top:66.5%;width:6.6%;height:11.5%"><svg viewBox="0 0 24 24"><path d="M3 11.5L12 3l9 8.5M5.5 10v10.5h4.8v-6h3.4v6h4.8V10"/></svg></button>
+ <button class="hs" data-a="search" title="Rechercher" style="left:63.5%;top:4.6%;width:6.2%;height:9.5%"></button>
+ <button class="hs" data-a="conv" title="Discussions" style="left:70%;top:4.6%;width:6.2%;height:9.5%"></button>
+ <button class="hs" data-a="mic" title="Micro" style="left:76.4%;top:4.6%;width:6.2%;height:9.5%"></button>
+ <button class="hs" data-a="me" title="Profil" style="left:83.2%;top:4.2%;width:6.8%;height:10%"></button>
+ <button class="hs" data-a="set" title="Réglages" style="left:90.4%;top:4.2%;width:6.2%;height:10%"></button>
+
+ <section id="cvpanel" class="pn"><h2>Discussions récentes</h2><div id="cvlist"></div></section>
+
+ <section id="chat">
+  <div id="ch"><div class="av" id="cav"></div><span><b id="cn"></b><small id="cs"></small></span>
+   <button class="cb" id="cph" title="Appeler"><img src="ic-phone.png" alt="Appeler"></button>
+   <button class="cb" id="cvi" title="Appel vidéo"><img src="ic-video.png" alt="Vidéo"></button></div>
+  <div id="msgs"></div>
+  <form id="box"><input id="inp" placeholder="Écrire un message…" autocomplete="off">
+   <button type="button" class="tb" id="bemo" title="Emojis"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M8 14.5c1 1.6 2.5 2.4 4 2.4s3-.8 4-2.4"/><circle cx="9" cy="9.5" r=".6"/><circle cx="15" cy="9.5" r=".6"/></svg></button>
+   <button type="button" class="tb" id="batt" title="Joindre un fichier"><svg viewBox="0 0 24 24"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l9-9a3.3 3.3 0 0 1 4.7 4.7l-9 9a1.7 1.7 0 0 1-2.4-2.4l8-8"/></svg></button>
+   <button class="cb">Envoyer</button></form>
+  <div id="emo"></div><input type="file" id="fatt" hidden>
+ </section>
+
+ <section id="cpanel" class="pn"><div class="ch2"><h2>Contacts</h2><button id="addc">+ Ajouter un contact</button></div><div id="clist"></div></section>
+ <section id="hpanel" class="pn"><h2 id="htitle"></h2><div id="hlist"></div></section>
+
+ <div id="setui">
+  <button class="hs" data-t="msg" title="Importer un MP3" style="left:72.5%;top:34.5%;width:23%;height:7.8%"></button>
+  <button class="hs" data-t="in" title="Importer un MP3" style="left:68%;top:52%;width:23%;height:7.8%"></button>
+  <button class="hs" data-t="out" title="Importer un MP3" style="left:68%;top:69.5%;width:23%;height:7.8%"></button>
+  <div class="tn" data-n="msg" style="left:15.5%;top:43%"></div>
+  <div class="tn" data-n="in" style="left:15.5%;top:60.5%"></div>
+  <div class="tn" data-n="out" style="left:15.5%;top:78%"></div>
+  <input type="file" id="fi" accept="audio/*,.mp3" hidden>
+ </div>
+
+ <div id="auth"><section id="apanel"><h2>Équipes</h2>
+  <div class="atabs"><button type="button" class="atab on" data-t="login">Connexion</button><button type="button" class="atab" data-t="signup">Créer un compte</button></div>
+  <form id="f-login"><label>Prénom<input id="lg_pre" autocomplete="username"></label><label>Mot de passe<input id="lg_pw" type="password" autocomplete="current-password"></label><button class="go">Se connecter</button></form>
+  <form id="f-signup" style="display:none">
+   <div class="arow"><label>Nom<input id="su_nom" autocomplete="family-name"></label><label>Prénom<input id="su_pre" autocomplete="given-name"></label></div>
+   <div class="arow"><label>Âge<input id="su_age" type="number" min="1" max="120"></label><label>Ville<input id="su_ville" autocomplete="address-level2"></label></div>
+   <label>Adresse e-mail<input id="su_em" type="email" autocomplete="email"></label>
+   <label>Mot de passe<input id="su_pw" type="password" autocomplete="new-password"></label>
+   <button class="go">Créer mon compte</button></form>
+  <div id="srv"><label>Adresse du serveur<input id="srvurl" placeholder="ws://localhost:8080" autocomplete="off"></label></div>
+  <div id="aerr"></div></section></div>
+</div>
+
+<div id="inc"><div id="incb"><div class="av2" id="incav"></div><div id="inct"></div>
+ <button class="dlgb" style="background:#2f8f6b" id="iyes">Répondre</button><button class="dlgb" style="background:#d8143c" id="ino">Refuser</button></div></div>
+
+<div id="call"><div style="padding:14px 22px;display:flex;justify-content:space-between"><b id="ctitle"></b><span id="ctime">00:00</span></div>
+ <div id="grid">
+  <div class="tile" id="rt"><video id="rv" autoplay playsinline muted></video><audio id="ra" autoplay></audio><b class="lvl" id="rlvl" title="Son reçu"></b><div class="av2" id="rav"></div><em id="rn"></em></div>
+  <div class="tile" id="lt"><video id="lv" autoplay playsinline muted></video><b class="lvl" id="llvl" title="Ton micro"></b><div class="av2" id="lav"></div><em>Vous</em></div>
+ </div>
+ <div id="ctl"><button id="bmic">🎤 Micro</button><button id="bcam">📷 Caméra</button><button class="end" id="bend">Raccrocher</button></div></div>
+
+<dialog id="dlg"><h3 style="margin-top:0" id="dt"></h3><div id="db"></div><button class="dlgb" style="background:#f22b5b;margin-left:0" id="dok">Fermer</button></dialog>
+<div id="toast"></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

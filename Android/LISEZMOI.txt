@@ -1,0 +1,18 @@
+ÉQUIPES POUR ANDROID (serveur sur ton PC, même wifi)
+
+1. Sur le PC : lance Serveur.bat (et Autoriser-pare-feu.bat une fois).
+2. Ouvre ce dossier "Android" dans Android Studio. Attends la fin de la synchronisation.
+3. Menu Build > Build APK(s). L'APK est dans app\build\outputs\apk\
+4. Copie l'APK sur le téléphone et installe-le.
+5. Dans l'appli, au-dessus de la connexion, écris l'adresse du serveur :
+   ws://IP-DU-PC:8080   (l'IP du PC se voit avec la commande ipconfig)
+6. Le téléphone et le PC doivent être sur le même wifi.
+
+Limites : les appels marchent sur le même wifi seulement. Si l'appli est fermée, le téléphone ne sonne pas.
+
+APPEL ENTRANT QUAND L'APPLI EST FERMEE
+- Ouvre l'appli une fois et connecte-toi : un service reste alors connecté au serveur (petite notification "Prêt à recevoir les appels").
+- Accepte les notifications, et "ne pas optimiser la batterie" quand le téléphone le demande.
+- Sur Android 14 et plus : Réglages > Applis > Équipes > "Notifications plein écran" à autoriser, pour que l'écran s'allume.
+- Si tu glisses l'appli pour la fermer, le service continue. Si tu fais "Forcer l'arrêt", il faut rouvrir l'appli une fois.
+- Le serveur du PC doit être allumé et le téléphone sur le même wifi.

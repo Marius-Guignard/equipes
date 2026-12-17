@@ -532,3 +532,14 @@ $('#f-signup').onsubmit = e => {
     try { await connect(); tx({ type: 'resume', pre, token: t }); } catch (e) { aerr(e.message + ' Vérifie l’adresse du serveur.'); }
   }
 })();
+
+// Bouton « œil » pour afficher / cacher le mot de passe (connexion et création de compte)
+(function () {
+  document.querySelectorAll('input[type=password]').forEach(inp => {
+    const w = document.createElement('span'); w.className = 'pwbox';
+    inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'oeil'; b.textContent = '👁'; b.title = 'Afficher le mot de passe'; b.setAttribute('aria-label', 'Afficher ou cacher le mot de passe');
+    b.addEventListener('click', e => { e.preventDefault(); const v = inp.type === 'password'; inp.type = v ? 'text' : 'password'; b.textContent = v ? '🙈' : '👁'; inp.focus(); });
+    w.appendChild(b);
+  });
+})();
