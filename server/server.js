@@ -117,14 +117,26 @@ function postMsg(from, to, text, card) {
   sendTo(to, { type: 'msg', m: msg }); sendTo(from, { type: 'msg', m: card ? Object.assign({}, msg, { card: undefined }) : msg });
   return msg;
 }
-function cardOf(dm) { return { id: dm.id, nom: dm.nom, prenom: dm.prenom, tel: dm.tel, adresse: dm.adresse, email: dm.email, pays: dm.pays, equipes: dm.equipes, choix: dm.choix || '', st: dm.st }; }
+function cardOfN(dm) { return { id: dm.id + 'n', kind: 'mdpnew', ref: dm.id, st: dm.st === 'fait' ? 'fait' : 'ouvert' }; }
+function cardOf(dm) { if (dm.kind === 'mdp') return { id: dm.id, kind: 'mdp', nom: dm.nom, prenom: dm.prenom, st: dm.st }; return { id: dm.id, nom: dm.nom, prenom: dm.prenom, tel: dm.tel, adresse: dm.adresse, email: dm.email, pays: dm.pays, equipes: dm.equipes, choix: dm.choix || '', st: dm.st }; }
 function syncCard(dm) {
   const msg = db.messages.find(x => x.id === dm.mid); if (!msg) return;
   msg.card = cardOf(dm); save(); sendTo(ADMIN, { type: 'cardupd', id: dm.id, card: msg.card });
+  if (dm.kind === 'mdp' && dm.mid2) { const m2 = db.messages.find(x => x.id === dm.mid2); if (m2) { m2.card = cardOfN(dm); save(); sendTo(dm.user, { type: 'cardupd', id: dm.id + 'n', card: m2.card }); } }
 }
 function cardAction(id, act) {
   const dm = db.demandes[id];
   if (!dm || dm.st !== 'attente') return sendTo(ADMIN, { type: 'error', msg: 'Demande déjà traitée.' });
+  if (dm.kind === 'mdp') {
+    const u2 = db.users[dm.user];
+    if (act === 'accepter') {
+      dm.st = 'acceptee'; dm.exp = Date.now() + DAY; save();
+      if (u2) { const mm = postMsg(ADMIN, dm.user, '✅ Ta demande est acceptée. Choisis ton nouveau mot de passe.', cardOfN(dm)); dm.mid2 = mm.id; save(); }
+      return syncCard(dm);
+    }
+    if (act === 'refuser') { dm.st = 'refusee'; save(); if (u2) postMsg(ADMIN, dm.user, '❌ Ton changement de mot de passe a été refusé.'); return syncCard(dm); }
+    return;
+  }
   if (act === 'accepter') { dm.choix = dm.choix === 'accepter' ? '' : 'accepter'; save(); return syncCard(dm); }
   if (act === 'refuser') { dm.choix = 'refuser'; commande('refuser', id); return syncCard(dm); }
   if (act === 'creer') {
@@ -159,7 +171,7 @@ function demande(ws, m, ip) {
   if (db.users[ADMIN]) { const mm = postMsg(K(pre), ADMIN, texte, cardOf(db.demandes[id])); db.demandes[id].mid = mm.id; save(); }
 }
 function commande(cmd, id) {
-  const dm = db.demandes[Object.keys(db.demandes).find(x => x.startsWith(id)) || ''];
+  const dm = db.demandes[Object.keys(db.demandes).find(x => x.startsWith(id) && db.demandes[x].kind !== 'mdp') || ''];
   if (!dm || dm.st !== 'attente') return sendTo(ADMIN, { type: 'error', msg: 'Demande introuvable ou déjà traitée.' });
   const g = db.users[dm.user];
   if (cmd === 'refuser') {
@@ -221,6 +233,29 @@ function handle(ws, m, ip) {
     case 'logout': {
       const h = sha(String(m.token || ''));
       u.tokens = (u.tokens || []).filter(t => t !== h); save();
+      break;
+    }
+    case 'chpw': {
+      if (blocked(ip)) return send(ws, { type: 'error', msg: 'Trop d’essais, réessaie dans une minute.' });
+      if (u.essai) return send(ws, { type: 'error', msg: 'Pas de changement de mot de passe pendant l’essai.' });
+      if (!same(u.hash, hashPw(String(m.old || ''), u.salt))) { addFail(ip); return send(ws, { type: 'error', msg: 'Mot de passe actuel incorrect.' }); }
+      for (const o of Object.values(db.demandes)) if (o.kind === 'mdp' && o.user === k && (o.st === 'attente' || o.st === 'acceptee')) { o.st = 'annulee'; syncCard(o); }
+      const id = rid().slice(0, 8);
+      const dm = { id, kind: 'mdp', user: k, nom: u.nom, prenom: u.pre, st: 'attente', ts: Date.now() };
+      db.demandes[id] = dm;
+      if (k === ADMIN || !db.users[ADMIN]) { dm.st = 'acceptee'; dm.exp = Date.now() + 3600000; save(); return send(ws, { type: 'chpw_open', ref: id }); }
+      const mm = postMsg(k, ADMIN, 'Demande de changement de mot de passe\nCompte : ' + u.pre + ' ' + u.nom + '\nMot de passe actuel : ********', cardOf(dm));
+      dm.mid = mm.id; save();
+      send(ws, { type: 'chpw_ok' });
+      break;
+    }
+    case 'chpw2': {
+      const dm = db.demandes[String(m.ref || '')], pw = String(m.pw || '');
+      if (!dm || dm.kind !== 'mdp' || dm.user !== k || dm.st !== 'acceptee' || Date.now() > (dm.exp || 0)) return send(ws, { type: 'error', msg: 'Demande expirée ou déjà utilisée.' });
+      if (pw.length < 6 || pw.length > 100) return send(ws, { type: 'error', msg: 'Nouveau mot de passe : 6 caractères minimum.' });
+      u.salt = rid(); u.hash = hashPw(pw, u.salt); dm.st = 'fait'; save();
+      send(ws, { type: 'chpw_ok', direct: true });
+      syncCard(dm);
       break;
     }
     case 'add_contact': {

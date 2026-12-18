@@ -135,3 +135,4 @@ dialog .r{color:#1a0030;font-size:16px}dialog .av{width:44px;height:44px;font-si
 .dcard .cbtn:disabled{opacity:.45;cursor:default}
 .dcard.done{border-color:#1fa84f}.dcard.ref{border-color:#d33}
 .dcard .cs{font-size:1.4cqw;font-weight:700;margin-top:.5cqw}
+.dcard input.npw{display:block;width:100%;font:inherit;font-size:1.4cqw;padding:.4cqw .8cqw;margin:.3cqw 0;border:.15cqw solid #ccc;border-radius:8px;color:#1a0030;background:#fff}
