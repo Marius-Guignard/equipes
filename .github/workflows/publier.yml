@@ -43,7 +43,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      - name: Préparer le SDK Android (déjà installé sur le serveur GitHub)
+        run: |
+          yes | "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager --licenses > /dev/null || true
       - name: Construire l'APK
         working-directory: Android
         run: |
