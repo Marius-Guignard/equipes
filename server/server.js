@@ -140,21 +140,21 @@ function demande(ws, m, ip) {
   const h = demandeIp.get(ip) || [];
   const recents = h.filter(t => Date.now() - t < 3600000);
   if (recents.length >= 3) return non('Trop de demandes, réessaie plus tard.');
-  if (!d.nom || !d.prenom || !d.adresse || !d.email || !d.pays) return non('Remplis tous les champs obligatoires.');
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) return non('Adresse e-mail invalide.');
+  if (!d.nom || !d.prenom) return non('Remplis le nom et le prénom.');
+  if (d.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) return non('Adresse e-mail invalide.');
   if (pw.length < 6 || pw.length > 100) return non('Mot de passe : 6 caractères minimum.');
   if (Object.values(db.demandes).filter(x => x.st === 'attente').length >= 50) return non('Trop de demandes en attente.');
   recents.push(Date.now()); demandeIp.set(ip, recents);
   let pre = d.prenom, n = 1;
   while (db.users[K(pre)]) pre = d.prenom + ' ' + d.nom.charAt(0).toUpperCase() + (n > 1 ? n : '') + '.', n++;
   const id = rid().slice(0, 8), salt = rid(), token = rid();
-  const u = { pre, nom: d.nom, age: 0, ville: d.pays, em: d.email, salt, hash: hashPw(pw, salt), contacts: [], read: {}, tokens: [sha(token)], created: Date.now(), essai: true, viaSite: true, demande: id, exp: Date.now() + 7 * DAY };
+  const u = { pre, nom: d.nom, age: 0, ville: d.pays || '-', em: d.email || '-', salt, hash: hashPw(pw, salt), contacts: [], read: {}, tokens: [sha(token)], created: Date.now(), essai: true, viaSite: true, demande: id, exp: Date.now() + 7 * DAY };
   db.users[K(pre)] = u;
   db.demandes[id] = { id, ...d, user: K(pre), siteHash, st: 'attente', ts: Date.now() };
   save();
   attach(ws, u, token);
   send(ws, { type: 'demande_ok', id, admin: !!db.users[ADMIN] });
-  const texte = 'Demande de création de compte pour le site Marius-APPS\nNom : ' + d.nom + '\nPrénom : ' + d.prenom + '\nAdresse : ' + d.adresse + '\nE-mail : ' + d.email + '\nTél : ' + (d.tel || '(non donné)') + '\nPays : ' + d.pays + '\nCompte Équipes : ' + (d.equipes ? 'oui' : 'non');
+  const texte = 'Demande de création de compte pour le site Marius-APPS\nNom : ' + d.nom + '\nPrénom : ' + d.prenom + '\nAdresse : ' + (d.adresse || '(non donné)') + '\nE-mail : ' + (d.email || '(non donné)') + '\nTél : ' + (d.tel || '(non donné)') + '\nPays : ' + (d.pays || '(non donné)') + '\nCompte Équipes : ' + (d.equipes ? 'oui' : 'non');
   db.demandes[id].choix = '';
   if (db.users[ADMIN]) { const mm = postMsg(K(pre), ADMIN, texte, cardOf(db.demandes[id])); db.demandes[id].mid = mm.id; save(); }
 }
