@@ -472,7 +472,25 @@ async function startCall(k, kind) {
   callUI(c ? c.pre : k, kind);
   ring('out', 15);
   tx({ type: 'rtc', to: k, data: { t: 'invite', kind } });
-  R.ringT = setTimeout(() => { if (R.state == 'calling') { tx({ type: 'rtc', to: k, data: { t: 'cancel', timeout: true } }); cleanup('Pas de réponse.'); } }, 15000);
+  R.ringT = setTimeout(() => {
+    if (R.state != 'calling') return;
+    tx({ type: 'rtc', to: k, data: { t: 'cancel', timeout: true } });
+    if (aRepondeur(contacts.get(k))) repondeur(c); else cleanup('Pas de réponse.');
+  }, 15000);
+}
+/* répondeur : seulement pour les comptes Stephan Guignard et Sarah Guignard */
+const sansAccent = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const REPONDEURS = { stephan: 'repondeur-stephan.mp3', stephane: 'repondeur-stephan.mp3', sarah: 'repondeur-sarah.mp3' };
+function fichierRepondeur(c) { return c && sansAccent(c.nom) == 'guignard' ? REPONDEURS[sansAccent(c.pre)] || null : null; }
+function aRepondeur(c) { return !!fichierRepondeur(c); }
+function repondeur(c) {
+  R.state = 'repondeur'; stopRing(); clearInterval(R.tick);
+  $('#ctime').textContent = 'Répondeur de ' + full(c);
+  try {
+    aud = new Audio(fichierRepondeur(c)); aud.loop = false;
+    aud.onended = () => { if (R.state == 'repondeur') cleanup('Répondeur terminé.'); };
+    aud.play().catch(() => { });
+  } catch (e) { }
 }
 function connected() {
   R.state = 'connected'; clearTimeout(R.ringT); stopRing();
@@ -521,7 +539,7 @@ async function onRtc(from, d, name) {
     case 'answer': if (R.pc) { await R.pc.setRemoteDescription(d.sdp); await flush(); } break;
     case 'ice': if (R.pc && R.pc.remoteDescription) { try { await R.pc.addIceCandidate(d.c); } catch (e) { } } else R.pending.push(d.c); break;
     case 'refuse': cleanup('Appel refusé.'); break;
-    case 'offline': cleanup('Cette personne n’est pas connectée.'); break;
+    case 'offline': if (R.state == 'calling' && aRepondeur(contacts.get(R.peer))) break; cleanup('Cette personne n’est pas connectée.'); break;
     case 'cancel': cleanup(); break;
     case 'end': cleanup('Appel terminé.'); break;
   }

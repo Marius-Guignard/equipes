@@ -20,7 +20,7 @@ function createWindow() {
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({
     width: 1280, height: 720, minWidth: 800, minHeight: 450,
-    title: 'Équipes', backgroundColor: '#2a0845', autoHideMenuBar: true,
+    title: 'Équipes', icon: path.join(__dirname, 'renderer', 'app-icon.png'), backgroundColor: '#2a0845', autoHideMenuBar: true,
     show: !cache,
     webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false }
   });
@@ -59,7 +59,7 @@ function miseAJourAuto() {
 
 function creerIcone() {
   try {
-    const img = nativeImage.createFromPath(path.join(__dirname, 'renderer', 'ic-phone.png')).resize({ width: 20, height: 20 });
+    const img = nativeImage.createFromPath(path.join(__dirname, 'renderer', 'app-icon.png')).resize({ width: 20, height: 20 });
     tray = new Tray(img);
     tray.setToolTip('Équipes — en attente d’appels');
     tray.setContextMenu(Menu.buildFromTemplate([
