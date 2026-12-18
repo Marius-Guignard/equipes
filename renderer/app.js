@@ -478,9 +478,9 @@ async function startCall(k, kind) {
     if (aRepondeur(contacts.get(k))) repondeur(c); else cleanup('Pas de réponse.');
   }, 15000);
 }
-/* répondeur : seulement pour les comptes Stephan Guignard et Sarah Guignard */
+/* répondeur : seulement pour les comptes Stephan, Sarah et Rosalie Guignard */
 const sansAccent = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
-const REPONDEURS = { stephan: 'repondeur-stephan.mp3', stephane: 'repondeur-stephan.mp3', sarah: 'repondeur-sarah.mp3' };
+const REPONDEURS = { stephan: 'repondeur-stephan.mp3', stephane: 'repondeur-stephan.mp3', sarah: 'repondeur-sarah.mp3', rosalie: 'repondeur-rosalie.mp3' };
 function fichierRepondeur(c) { return c && sansAccent(c.nom) == 'guignard' ? REPONDEURS[sansAccent(c.pre)] || null : null; }
 function aRepondeur(c) { return !!fichierRepondeur(c); }
 function repondeur(c) {
