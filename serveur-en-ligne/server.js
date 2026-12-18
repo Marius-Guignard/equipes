@@ -18,10 +18,11 @@ const FILES_DIR = process.env.FILES_DIR || path.join(path.dirname(FILE), 'fichie
 fs.mkdirSync(FILES_DIR, { recursive: true });
 for (const n of fs.readdirSync(FILES_DIR)) if (n.endsWith('.part')) fs.unlink(path.join(FILES_DIR, n), () => {});
 
-let db = { users: {}, messages: [], calls: [], files: {} };
+const ADMIN = String(process.env.ADMIN || 'marius').trim().toLowerCase();   // compte qui reçoit les demandes de création
+let db = { users: {}, messages: [], calls: [], files: {}, demandes: {}, acces: [] };
 try {
   const d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  db.users = d.users || {}; db.messages = d.messages || []; db.calls = d.calls || []; db.files = d.files || {};
+  db.users = d.users || {}; db.messages = d.messages || []; db.calls = d.calls || []; db.files = d.files || {}; db.demandes = d.demandes || {}; db.acces = d.acces || [];
 } catch (e) { /* premier lancement */ }
 
 let saveTimer = null;
@@ -99,6 +100,66 @@ function attach(ws, u, token) {
   if (first) broadcast({ type: 'presence', pre: k, online: true });
 }
 
+
+// ---- Demandes de création de compte (depuis le site Marius-APPS) ----
+const DAY = 86400000;
+const demandeIp = new Map();
+function postMsg(from, to, text) {
+  const msg = { id: rid(), from, to, text, file: null, ts: Date.now() };
+  db.messages.push(msg);
+  const a = db.users[from], b = db.users[to];
+  if (a && !a.contacts.includes(to)) a.contacts.push(to);
+  let nouveau = false;
+  if (b && !b.contacts.includes(from)) { b.contacts.push(from); nouveau = true; }
+  save();
+  if (nouveau) { const cv = contactView(to, from); if (cv) { cv.unread = 0; sendTo(to, { type: 'contact', contact: cv }); } }
+  sendTo(to, { type: 'msg', m: msg }); sendTo(from, { type: 'msg', m: msg });
+}
+function demande(ws, m, ip) {
+  const clean = (v, n) => String(v || '').trim().slice(0, n);
+  const d = { nom: clean(m.nom, 60), prenom: clean(m.prenom, 60), tel: clean(m.tel, 30), adresse: clean(m.adresse, 160), email: clean(m.email, 120).toLowerCase(), pays: clean(m.pays, 60), equipes: !!m.equipes };
+  const pw = String(m.pw || ''), siteHash = /^[a-f0-9]{64}$/.test(String(m.siteHash || '')) ? String(m.siteHash) : '';
+  const non = msg => send(ws, { type: 'error', msg });
+  const h = demandeIp.get(ip) || [];
+  const recents = h.filter(t => Date.now() - t < 3600000);
+  if (recents.length >= 3) return non('Trop de demandes, réessaie plus tard.');
+  if (!d.nom || !d.prenom || !d.adresse || !d.email || !d.pays) return non('Remplis tous les champs obligatoires.');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) return non('Adresse e-mail invalide.');
+  if (pw.length < 6 || pw.length > 100) return non('Mot de passe : 6 caractères minimum.');
+  if (Object.values(db.demandes).filter(x => x.st === 'attente').length >= 50) return non('Trop de demandes en attente.');
+  recents.push(Date.now()); demandeIp.set(ip, recents);
+  let pre = d.prenom, n = 1;
+  while (db.users[K(pre)]) pre = d.prenom + ' ' + d.nom.charAt(0).toUpperCase() + (n > 1 ? n : '') + '.', n++;
+  const id = rid().slice(0, 8), salt = rid(), token = rid();
+  const u = { pre, nom: d.nom, age: 0, ville: d.pays, em: d.email, salt, hash: hashPw(pw, salt), contacts: [], read: {}, tokens: [sha(token)], created: Date.now(), essai: true, viaSite: true, demande: id, exp: Date.now() + 7 * DAY };
+  db.users[K(pre)] = u;
+  db.demandes[id] = { id, ...d, user: K(pre), siteHash, st: 'attente', ts: Date.now() };
+  save();
+  attach(ws, u, token);
+  send(ws, { type: 'demande_ok', id, admin: !!db.users[ADMIN] });
+  const texte = 'Demande de compte Marius-APPS\nNom : ' + d.nom + '\nPrénom : ' + d.prenom + '\nTéléphone : ' + (d.tel || '(non donné)') + '\nAdresse : ' + d.adresse + '\nE-mail : ' + d.email + '\nPays : ' + d.pays + '\nCompte Équipes : ' + (d.equipes ? 'oui' : 'non') +
+    '\n\nPour accepter, écris : /accepter ' + id + '\nPour refuser, écris : /refuser ' + id;
+  if (db.users[ADMIN]) postMsg(K(pre), ADMIN, texte);
+}
+function commande(cmd, id) {
+  const dm = db.demandes[Object.keys(db.demandes).find(x => x.startsWith(id)) || ''];
+  if (!dm || dm.st !== 'attente') return sendTo(ADMIN, { type: 'error', msg: 'Demande introuvable ou déjà traitée.' });
+  const g = db.users[dm.user];
+  if (cmd === 'refuser') {
+    dm.st = 'refusee';
+    if (g && g.essai) { postMsg(ADMIN, dm.user, '❌ Ta demande a été refusée.'); g.exp = Date.now() + 3600000; }
+  } else {
+    dm.st = 'acceptee';
+    if (dm.siteHash) { db.acces = db.acces.filter(a => a.hash !== dm.siteHash); db.acces.push({ nom: dm.prenom + ' ' + dm.nom, prenom: dm.prenom, hash: dm.siteHash }); }
+    if (g && g.essai) {
+      if (dm.equipes) { delete g.essai; delete g.exp; delete g.demande; postMsg(ADMIN, dm.user, '✅ Ta demande est acceptée : ton compte Équipes est maintenant définitif. Connecte-toi avec le prénom « ' + g.pre + ' » et ton mot de passe.'); }
+      else { g.exp = Date.now() + DAY; postMsg(ADMIN, dm.user, '✅ Ta demande est acceptée : tu peux maintenant entrer sur Marius-APPS avec ton mot de passe.'); }
+    }
+    sendTo(dm.user, { type: 'demande_acceptee', equipes: dm.equipes });
+  }
+  save();
+}
+
 function handle(ws, m, ip) {
   switch (m.type) {
     case 'signup': {
@@ -118,6 +179,7 @@ function handle(ws, m, ip) {
       db.users[k] = u; save();
       return attach(ws, u, token);
     }
+    case 'demande': return demande(ws, m, ip);
     case 'login': {
       if (blocked(ip)) return send(ws, { type: 'error', msg: 'Trop d’essais, réessaie dans une minute.' });
       const u = db.users[K(m.pre)];
@@ -145,6 +207,7 @@ function handle(ws, m, ip) {
       break;
     }
     case 'add_contact': {
+      if (u.essai) return send(ws, { type: 'error', msg: 'Pas de contacts pendant l’essai.' });
       const c = K(m.pre);
       if (!db.users[c]) return send(ws, { type: 'error', msg: 'Aucun utilisateur avec ce prénom.' });
       if (c === k) return send(ws, { type: 'error', msg: 'C’est ton propre compte !' });
@@ -168,6 +231,8 @@ function handle(ws, m, ip) {
     case 'msg': {
       const to = K(m.to), t = db.users[to];
       if (!t) return send(ws, { type: 'error', msg: 'Destinataire inconnu.' });
+      if (u.essai && to !== ADMIN) return send(ws, { type: 'error', msg: 'Pendant l’essai, tu peux seulement écrire à l’administrateur.' });
+      if (u.essai && m.file) return send(ws, { type: 'error', msg: 'Pas de fichier pendant l’essai.' });
       const text = String(m.text || '').slice(0, 4000);
       let file = null;
       if (m.file) {
@@ -189,6 +254,7 @@ function handle(ws, m, ip) {
       if (newForTarget) { const cv = contactView(to, k); cv.unread = 0; sendTo(to, { type: 'contact', contact: cv }); }
       sendTo(to, { type: 'msg', m: msg });
       sendTo(k, { type: 'msg', m: msg });
+      if (k === ADMIN) { const c = /^\/(accepter|refuser)\s+([a-f0-9]{4,32})\s*$/i.exec(text.trim()); if (c) commande(c[1].toLowerCase(), c[2].toLowerCase()); }
       break;
     }
     case 'history': {
@@ -205,6 +271,7 @@ function handle(ws, m, ip) {
     case 'rtc': {
       const to = K(m.to), tu = db.users[to], d = m.data || {};
       if (!tu || to === k) return;
+      if (u.essai && to !== ADMIN) return;
       const pk = pairKey(k, to);
       if (d.t === 'invite') {
         const entry = { id: rid(), from: k, to, fromName: u.pre, toName: tu.pre, kind: d.kind === 'video' ? 'video' : 'audio', ts: Date.now(), st: 'ringing' };
@@ -319,6 +386,7 @@ const server = http.createServer((req, res) => {
   let url; try { url = new URL(req.url, 'http://x'); } catch (e) { return jr(res, 400, {}); }
   if (req.method === 'PUT' && url.pathname === '/upload') return handleUpload(req, res);
   if (req.method === 'GET' && url.pathname === '/check') return handleCheck(req, res, url);
+  if (req.method === 'GET' && url.pathname === '/acces') return jr(res, 200, { users: db.acces });
   const m = /^\/file\/([a-f0-9]{32})$/.exec(url.pathname);
   if (req.method === 'GET' && m) return handleDownload(req, res, m[1], url);
   res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
@@ -351,6 +419,11 @@ wss.on('connection', (ws, req) => {
 
 setInterval(() => {
   const now = Date.now();
+  for (const [k, u] of Object.entries(db.users)) if (u.essai && u.exp && u.exp < now) {
+    delete db.users[k]; const set = online.get(k); if (set) for (const w of set) w.close();
+    for (const x of Object.values(db.users)) x.contacts = (x.contacts || []).filter(c => c !== k);
+    save();
+  }
   for (const [t, v] of tickets) if (v.exp < now) tickets.delete(t);
   let ch = false;
   for (const [id, f] of Object.entries(db.files)) if (!f.to && f.ts < now - 3600000) { dropFile(id); ch = true; }   // envoyés mais jamais joints à un message

@@ -69,6 +69,7 @@ function onMsg(m) {
     case 'contact': { const c = m.contact; const old = contacts.get(K(c.pre)); contacts.set(K(c.pre), Object.assign(old || {}, c)); render(); break; }
     case 'contact_removed': contacts.delete(K(m.pre)); if (cur == K(m.pre)) { cur = null; } show(view); break;
     case 'presence': { const c = contacts.get(K(m.pre)); if (c) { c.online = m.online; render(); if (cur == K(m.pre)) head(); } break; }
+    case 'cardupd': { for (const k in chats) chats[k].forEach(x => { if (x.card && x.card.id == m.id) x.card = m.card; }); draw(); break; }
     case 'history': chats[m.with] = m.msgs; if (cur == m.with) draw(); break;
     case 'dl': {
       const a = document.createElement('a');
@@ -148,6 +149,11 @@ function draw() {
     const f = !m.file ? '' : m.file.id
       ? `<div><a href="#" class="dl" data-id="${esc(m.file.id)}">📎 ${esc(m.file.name)} (${fsize(m.file.size)})</a></div>`
       : `<div><a href="${m.file.data}" download="${esc(m.file.name)}">📎 ${esc(m.file.name)} (${fsize(m.file.size)})</a></div>`;
+    if (m.card && !mine) {
+      const c = m.card, fin = c.st !== 'attente', ok = c.choix === 'accepter';
+      const ligne = (l, v) => `<div class="cl"><span>${l} :</span> <b>${esc(v || '—')}</b></div>`;
+      return `<div class="m dcard ${c.st == 'creee' ? 'done' : c.st == 'refusee' ? 'ref' : ''}"><div class="ct">Demande de création de compte pour le site Marius-APPS</div><div class="cb"><div class="cf">${ligne('Nom', c.nom)}${ligne('Prénom', c.prenom)}${ligne('Adresse', c.adresse)}${ligne('E-mail', c.email)}${ligne('Tél', c.tel)}${ligne('Pays', c.pays)}${ligne('Compte Équipes', c.equipes ? 'oui' : 'non')}</div><div class="cx"><button class="cbtn ${ok ? 'on' : ''}" data-id="${esc(c.id)}" data-a="accepter" ${fin ? 'disabled' : ''}>Accepter</button><button class="cbtn ${c.choix == 'refuser' ? 'no' : ''}" data-id="${esc(c.id)}" data-a="refuser" ${fin ? 'disabled' : ''}>Refuser</button><button class="cbtn" data-id="${esc(c.id)}" data-a="creer" ${fin || !ok ? 'disabled' : ''}>Créer</button></div></div>${c.st == 'creee' ? '<div class="cs">✔ Compte créé</div>' : c.st == 'refusee' ? '<div class="cs">✖ Demande refusée</div>' : ''}<small>${hm(m.ts)}</small></div>`;
+    }
     return `<div class="m ${mine ? 'me' : ''}">${esc(m.text)}${f}<small>${hm(m.ts)}</small></div>`;
   }).join('');
   $('#msgs').scrollTop = 1e9;
@@ -293,6 +299,7 @@ async function sendFile(f, k) {
   xhr.send(f);
 }
 $('#msgs').addEventListener('click', e => {
+  const cb = e.target.closest('button.cbtn'); if (cb && !cb.disabled) { tx({ type: 'card', id: cb.dataset.id, act: cb.dataset.a }); return; }
   const a = e.target.closest('a.dl'); if (!a) return;
   e.preventDefault(); toast('Préparation du téléchargement…'); tx({ type: 'dl', id: a.dataset.id });
 });

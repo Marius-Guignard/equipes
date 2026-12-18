@@ -104,8 +104,9 @@ function attach(ws, u, token) {
 // ---- Demandes de création de compte (depuis le site Marius-APPS) ----
 const DAY = 86400000;
 const demandeIp = new Map();
-function postMsg(from, to, text) {
+function postMsg(from, to, text, card) {
   const msg = { id: rid(), from, to, text, file: null, ts: Date.now() };
+  if (card) msg.card = card;
   db.messages.push(msg);
   const a = db.users[from], b = db.users[to];
   if (a && !a.contacts.includes(to)) a.contacts.push(to);
@@ -113,7 +114,23 @@ function postMsg(from, to, text) {
   if (b && !b.contacts.includes(from)) { b.contacts.push(from); nouveau = true; }
   save();
   if (nouveau) { const cv = contactView(to, from); if (cv) { cv.unread = 0; sendTo(to, { type: 'contact', contact: cv }); } }
-  sendTo(to, { type: 'msg', m: msg }); sendTo(from, { type: 'msg', m: msg });
+  sendTo(to, { type: 'msg', m: msg }); sendTo(from, { type: 'msg', m: card ? Object.assign({}, msg, { card: undefined }) : msg });
+  return msg;
+}
+function cardOf(dm) { return { id: dm.id, nom: dm.nom, prenom: dm.prenom, tel: dm.tel, adresse: dm.adresse, email: dm.email, pays: dm.pays, equipes: dm.equipes, choix: dm.choix || '', st: dm.st }; }
+function syncCard(dm) {
+  const msg = db.messages.find(x => x.id === dm.mid); if (!msg) return;
+  msg.card = cardOf(dm); save(); sendTo(ADMIN, { type: 'cardupd', id: dm.id, card: msg.card });
+}
+function cardAction(id, act) {
+  const dm = db.demandes[id];
+  if (!dm || dm.st !== 'attente') return sendTo(ADMIN, { type: 'error', msg: 'Demande déjà traitée.' });
+  if (act === 'accepter') { dm.choix = dm.choix === 'accepter' ? '' : 'accepter'; save(); return syncCard(dm); }
+  if (act === 'refuser') { dm.choix = 'refuser'; commande('refuser', id); return syncCard(dm); }
+  if (act === 'creer') {
+    if (dm.choix !== 'accepter') return sendTo(ADMIN, { type: 'error', msg: 'Clique d\'abord sur Accepter.' });
+    commande('accepter', id); dm.st = 'creee'; save(); return syncCard(dm);
+  }
 }
 function demande(ws, m, ip) {
   const clean = (v, n) => String(v || '').trim().slice(0, n);
@@ -137,9 +154,9 @@ function demande(ws, m, ip) {
   save();
   attach(ws, u, token);
   send(ws, { type: 'demande_ok', id, admin: !!db.users[ADMIN] });
-  const texte = 'Demande de compte Marius-APPS\nNom : ' + d.nom + '\nPrénom : ' + d.prenom + '\nTéléphone : ' + (d.tel || '(non donné)') + '\nAdresse : ' + d.adresse + '\nE-mail : ' + d.email + '\nPays : ' + d.pays + '\nCompte Équipes : ' + (d.equipes ? 'oui' : 'non') +
-    '\n\nPour accepter, écris : /accepter ' + id + '\nPour refuser, écris : /refuser ' + id;
-  if (db.users[ADMIN]) postMsg(K(pre), ADMIN, texte);
+  const texte = 'Demande de création de compte pour le site Marius-APPS\nNom : ' + d.nom + '\nPrénom : ' + d.prenom + '\nAdresse : ' + d.adresse + '\nE-mail : ' + d.email + '\nTél : ' + (d.tel || '(non donné)') + '\nPays : ' + d.pays + '\nCompte Équipes : ' + (d.equipes ? 'oui' : 'non');
+  db.demandes[id].choix = '';
+  if (db.users[ADMIN]) { const mm = postMsg(K(pre), ADMIN, texte, cardOf(db.demandes[id])); db.demandes[id].mid = mm.id; save(); }
 }
 function commande(cmd, id) {
   const dm = db.demandes[Object.keys(db.demandes).find(x => x.startsWith(id)) || ''];
@@ -157,7 +174,7 @@ function commande(cmd, id) {
     }
     sendTo(dm.user, { type: 'demande_acceptee', equipes: dm.equipes });
   }
-  save();
+  save(); syncCard(dm);
 }
 
 function handle(ws, m, ip) {
@@ -257,6 +274,7 @@ function handle(ws, m, ip) {
       if (k === ADMIN) { const c = /^\/(accepter|refuser)\s+([a-f0-9]{4,32})\s*$/i.exec(text.trim()); if (c) commande(c[1].toLowerCase(), c[2].toLowerCase()); }
       break;
     }
+    case 'card': { if (k === ADMIN) cardAction(String(m.id || ''), String(m.act || '')); break; }
     case 'history': {
       const c = K(m.with);
       const msgs = db.messages.filter(x => (x.from === k && x.to === c) || (x.from === c && x.to === k)).slice(-200);
