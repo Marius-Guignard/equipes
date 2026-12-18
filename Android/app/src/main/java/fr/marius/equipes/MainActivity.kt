@@ -34,7 +34,14 @@ import androidx.webkit.WebViewAssetLoader
 // Équipes pour Android : la même appli que sur l'ordinateur, dans une fenêtre web,
 // qui se connecte au serveur d'Équipes (sur ton PC, même wifi, ou en ligne plus tard).
 class MainActivity : AppCompatActivity() {
-    companion object { @Volatile var visible = false }
+    companion object {
+        @Volatile var visible = false
+        // l'écran est chargé depuis le site (à jour à chaque « Publier Équipes »)…
+        const val REMOTE = "https://marius-guignard.github.io/equipes/Android/app/src/main/assets/renderer/index.html"
+        // …et, hors connexion, depuis la copie rangée dans l'appli
+        const val LOCAL = "https://appassets.androidplatform.net/assets/renderer/index.html"
+    }
+    private var pageChargee = false
 
     inner class Bridge {
         @JavascriptInterface fun save(server: String, pre: String, token: String) {
@@ -191,9 +198,27 @@ class MainActivity : AppCompatActivity() {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 injecterAppel(intent)
             }
+            override fun onPageFinished(view: WebView, url: String?) { pageChargee = true }
+            // pas de réseau, ou le site ne répond pas : on ouvre la copie de l'appli
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                if (request.isForMainFrame && request.url.toString().startsWith("https://marius-guignard.github.io/")) view.loadUrl(LOCAL)
+            }
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, resp: WebResourceResponse) {
+                if (request.isForMainFrame && resp.statusCode >= 400 && request.url.toString().startsWith("https://marius-guignard.github.io/")) view.loadUrl(LOCAL)
+            }
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val h = request.url.host ?: return true
+                if (h == "appassets.androidplatform.net" || h == "marius-guignard.github.io") return false
+                try { startActivity(Intent(Intent.ACTION_VIEW, request.url)) } catch (e: Exception) { }
+                return true
+            }
         }
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else web.loadUrl("https://appassets.androidplatform.net/assets/renderer/index.html")
+        else {
+            web.loadUrl(REMOTE)
+            // site trop lent : au bout de 10 secondes, on ouvre la copie de l'appli
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (!pageChargee) web.loadUrl(LOCAL) }, 10000)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

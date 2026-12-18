@@ -15,11 +15,20 @@ android {
         versionName = "1.0.0"
     }
 
+    // clé de signature fixe : toutes les versions de l'APK sont signées pareil,
+    // pour que le téléphone accepte de les installer par-dessus l'ancienne
+    signingConfigs {
+        create("equipes") {
+            storeFile = rootProject.file("equipes.jks")
+            storePassword = "equipes-android"
+            keyAlias = "equipes"
+            keyPassword = "equipes-android"
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            // signé avec la clé de debug pour pouvoir installer l'APK directement
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("equipes")
         }
     }
 

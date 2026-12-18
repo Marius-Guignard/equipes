@@ -71,6 +71,9 @@ function onMsg(m) {
     case 'contact': { const c = m.contact; const old = contacts.get(K(c.pre)); contacts.set(K(c.pre), Object.assign(old || {}, c)); render(); break; }
     case 'contact_removed': contacts.delete(K(m.pre)); if (cur == K(m.pre)) { cur = null; } show(view); break;
     case 'presence': { const c = contacts.get(K(m.pre)); if (c) { c.online = m.online; render(); if (cur == K(m.pre)) head(); } break; }
+    case 'chpw_ok': toast(m.direct ? 'Mot de passe changé.' : 'Demande envoyée à l’administrateur.'); break;
+    case 'chpw_open': nouveauMdp(m.ref); break;
+    case 'cardupd': { for (const k in chats) chats[k].forEach(x => { if (x.card && x.card.id == m.id) x.card = m.card; }); draw(); break; }
     case 'history': chats[m.with] = m.msgs; if (cur == m.with) draw(); break;
     case 'dl': {
       const a = document.createElement('a');
@@ -150,8 +153,22 @@ function draw() {
     const f = !m.file ? '' : m.file.id
       ? `<div><a href="#" class="dl" data-id="${esc(m.file.id)}">📎 ${esc(m.file.name)} (${fsize(m.file.size)})</a></div>`
       : `<div><a href="${m.file.data}" download="${esc(m.file.name)}">📎 ${esc(m.file.name)} (${fsize(m.file.size)})</a></div>`;
+    if (m.card && !mine && m.card.kind == 'mdpnew') {
+      const c = m.card;
+      return `<div class="m dcard ${c.st == 'fait' ? 'done' : ''}"><div class="ct">Ta demande est acceptée : choisis ton nouveau mot de passe</div>${c.st == 'fait' ? '<div class="cs">✔ Mot de passe changé</div>' : `<div class="cb"><div class="cf"><input type="password" class="npw" id="np1-${esc(c.ref)}" placeholder="Nouveau mot de passe (6 caractères min.)" autocomplete="new-password"><input type="password" class="npw" id="np2-${esc(c.ref)}" placeholder="Confirmer le mot de passe" autocomplete="new-password"></div><div class="cx"><button class="cbtn" data-ref="${esc(c.ref)}" data-a="mdpnew">Valider</button></div></div><div class="cs" id="ne-${esc(c.ref)}" style="color:#d8143c"></div>`}<small>${hm(m.ts)}</small></div>`;
+    }
+    if (m.card && !mine && m.card.kind == 'mdp') {
+      const c = m.card, fin = c.st !== 'attente';
+      return `<div class="m dcard ${(c.st == 'acceptee' || c.st == 'fait') ? 'done' : c.st == 'refusee' ? 'ref' : ''}"><div class="ct">Demande de changement de mot de passe</div><div class="cb"><div class="cf"><div class="cl"><span>Compte :</span> <b>${esc(c.prenom + ' ' + c.nom)}</b></div><div class="cl"><span>Mot de passe actuel :</span> <b>********</b></div></div><div class="cx"><button class="cbtn" data-id="${esc(c.id)}" data-a="accepter" ${fin ? 'disabled' : ''}>Accepter</button><button class="cbtn" data-id="${esc(c.id)}" data-a="refuser" ${fin ? 'disabled' : ''}>Refuser</button></div></div>${(c.st == 'acceptee' || c.st == 'fait') ? '<div class="cs">✔ Changement accepté</div>' : c.st == 'refusee' ? '<div class="cs">✖ Changement refusé</div>' : c.st == 'annulee' ? '<div class="cs">Remplacée par une nouvelle demande</div>' : ''}<small>${hm(m.ts)}</small></div>`;
+    }
+    if (m.card && !mine) {
+      const c = m.card, fin = c.st !== 'attente', ok = c.choix === 'accepter';
+      const ligne = (l, v) => `<div class="cl"><span>${l} :</span> <b>${esc(v || '—')}</b></div>`;
+      return `<div class="m dcard ${c.st == 'creee' ? 'done' : c.st == 'refusee' ? 'ref' : ''}"><div class="ct">Demande de création de compte pour le site Marius-APPS</div><div class="cb"><div class="cf">${ligne('Nom', c.nom)}${ligne('Prénom', c.prenom)}${ligne('Adresse', c.adresse)}${ligne('E-mail', c.email)}${ligne('Tél', c.tel)}${ligne('Pays', c.pays)}${ligne('Compte Équipes', c.equipes ? 'oui' : 'non')}</div><div class="cx"><button class="cbtn ${ok ? 'on' : ''}" data-id="${esc(c.id)}" data-a="accepter" ${fin ? 'disabled' : ''}>Accepter</button><button class="cbtn ${c.choix == 'refuser' ? 'no' : ''}" data-id="${esc(c.id)}" data-a="refuser" ${fin ? 'disabled' : ''}>Refuser</button><button class="cbtn" data-id="${esc(c.id)}" data-a="creer" ${fin || !ok ? 'disabled' : ''}>Créer</button></div></div>${c.st == 'creee' ? '<div class="cs">✔ Compte créé</div>' : c.st == 'refusee' ? '<div class="cs">✖ Demande refusée</div>' : ''}<small>${hm(m.ts)}</small></div>`;
+    }
     return `<div class="m ${mine ? 'me' : ''}">${esc(m.text)}${f}<small>${hm(m.ts)}</small></div>`;
   }).join('');
+  $('#msgs').querySelectorAll('input.npw').forEach(oeilDyn);
   $('#msgs').scrollTop = 1e9;
 }
 function renderContacts() {
@@ -203,6 +220,34 @@ function delContact(k) {
 function profil() {
   dlg('Mon profil', `<p><b>${esc(me.pre + ' ' + me.nom)}</b><br>${esc(me.age)} ans · ${esc(me.ville)}<br>${esc(me.em)}</p><button class="dlgb" style="background:#d8143c;margin-left:0" id="lo">Se déconnecter</button>`);
   $('#lo').onclick = () => { $('#dlg').close(); logout(); };
+  const bp = document.createElement('button'); bp.type = 'button'; bp.className = 'dlgb'; bp.style.cssText = 'background:#6a3df0;margin-left:0;margin-right:8px'; bp.textContent = 'Changer le mot de passe';
+  $('#lo').before(bp); bp.onclick = changerMdp;
+}
+function oeilDyn(inp) {
+  const w = document.createElement('span'); w.className = 'pwbox'; inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'oeil'; b.textContent = '👁'; b.title = 'Afficher le mot de passe';
+  b.addEventListener('click', e => { e.preventDefault(); const v = inp.type === 'password'; inp.type = v ? 'text' : 'password'; b.textContent = v ? '🙈' : '👁'; inp.focus(); });
+  w.appendChild(b);
+}
+function changerMdp() {
+  $('#dlg').close();
+  dlg('Changer le mot de passe', '<p>Entre ton mot de passe actuel. L’administrateur devra accepter, puis tu pourras choisir ton nouveau mot de passe.</p><label>Mot de passe actuel<input type="password" id="pw0" autocomplete="current-password"></label><p id="pwe" style="color:#d8143c;min-height:1.2em"></p>', null, 'Envoyer');
+  oeilDyn($('#pw0'));
+  $('#dok').onclick = () => {
+    const o = $('#pw0').value;
+    if (!o) { $('#pwe').textContent = 'Entre ton mot de passe actuel.'; return; }
+    tx({ type: 'chpw', old: o }); $('#dlg').close();
+  };
+}
+function nouveauMdp(ref) {
+  dlg('Nouveau mot de passe', '<label>Nouveau mot de passe (6 caractères minimum)<input type="password" id="pw1" autocomplete="new-password"></label><label>Confirmer<input type="password" id="pw2" autocomplete="new-password"></label><p id="pwe" style="color:#d8143c;min-height:1.2em"></p>', null, 'Valider');
+  oeilDyn($('#pw1')); oeilDyn($('#pw2'));
+  $('#dok').onclick = () => {
+    const n = $('#pw1').value, c = $('#pw2').value, er = $('#pwe');
+    if (n.length < 6) { er.textContent = '6 caractères minimum.'; return; }
+    if (n !== c) { er.textContent = 'Les deux mots de passe sont différents.'; return; }
+    tx({ type: 'chpw2', ref, pw: n }); $('#dlg').close();
+  };
 }
 function logout() {
   tx({ type: 'logout', token });
@@ -296,6 +341,14 @@ async function sendFile(f, k) {
   xhr.send(f);
 }
 $('#msgs').addEventListener('click', e => {
+  const nb = e.target.closest('button.cbtn[data-a="mdpnew"]');
+  if (nb) {
+    const r = nb.dataset.ref, n = $('#np1-' + r).value, c = $('#np2-' + r).value, er = $('#ne-' + r);
+    if (n.length < 6) { er.textContent = '6 caractères minimum.'; return; }
+    if (n !== c) { er.textContent = 'Les deux mots de passe sont différents.'; return; }
+    tx({ type: 'chpw2', ref: r, pw: n }); return;
+  }
+  const cb = e.target.closest('button.cbtn'); if (cb && !cb.disabled) { tx({ type: 'card', id: cb.dataset.id, act: cb.dataset.a }); return; }
   const a = e.target.closest('a.dl'); if (!a) return;
   e.preventDefault(); toast('Préparation du téléchargement…'); tx({ type: 'dl', id: a.dataset.id });
 });
@@ -422,7 +475,25 @@ async function startCall(k, kind) {
   callUI(c ? c.pre : k, kind);
   ring('out', 15);
   tx({ type: 'rtc', to: k, data: { t: 'invite', kind } });
-  R.ringT = setTimeout(() => { if (R.state == 'calling') { tx({ type: 'rtc', to: k, data: { t: 'cancel', timeout: true } }); cleanup('Pas de réponse.'); } }, 15000);
+  R.ringT = setTimeout(() => {
+    if (R.state != 'calling') return;
+    tx({ type: 'rtc', to: k, data: { t: 'cancel', timeout: true } });
+    if (aRepondeur(contacts.get(k))) repondeur(c); else cleanup('Pas de réponse.');
+  }, 15000);
+}
+/* répondeur : seulement pour les comptes Stephan, Sarah et Rosalie Guignard */
+const sansAccent = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const REPONDEURS = { stephan: 'repondeur-stephan.mp3', stephane: 'repondeur-stephan.mp3', sarah: 'repondeur-sarah.mp3', rosalie: 'repondeur-rosalie.mp3' };
+function fichierRepondeur(c) { return c && sansAccent(c.nom) == 'guignard' ? REPONDEURS[sansAccent(c.pre)] || null : null; }
+function aRepondeur(c) { return !!fichierRepondeur(c); }
+function repondeur(c) {
+  R.state = 'repondeur'; stopRing(); clearInterval(R.tick);
+  $('#ctime').textContent = 'Répondeur de ' + full(c);
+  try {
+    aud = new Audio(fichierRepondeur(c)); aud.loop = false;
+    aud.onended = () => { if (R.state == 'repondeur') cleanup('Répondeur terminé.'); };
+    aud.play().catch(() => { });
+  } catch (e) { }
 }
 function connected() {
   R.state = 'connected'; clearTimeout(R.ringT); stopRing();
@@ -471,7 +542,7 @@ async function onRtc(from, d, name) {
     case 'answer': if (R.pc) { await R.pc.setRemoteDescription(d.sdp); await flush(); } break;
     case 'ice': if (R.pc && R.pc.remoteDescription) { try { await R.pc.addIceCandidate(d.c); } catch (e) { } } else R.pending.push(d.c); break;
     case 'refuse': cleanup('Appel refusé.'); break;
-    case 'offline': cleanup('Cette personne n’est pas connectée.'); break;
+    case 'offline': if (R.state == 'calling' && aRepondeur(contacts.get(R.peer))) break; cleanup('Cette personne n’est pas connectée.'); break;
     case 'cancel': cleanup(); break;
     case 'end': cleanup('Appel terminé.'); break;
   }

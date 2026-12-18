@@ -123,3 +123,16 @@ dialog .r{color:#1a0030;font-size:16px}dialog .av{width:44px;height:44px;font-si
 .pwbox > input { width: 100%; box-sizing: border-box; padding-right: 44px; }
 .pwbox > .oeil { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: 18px; cursor: pointer; padding: 0; line-height: 1; }
 .pwbox > .oeil:hover { background: #ffffff22; }
+
+.m.dcard{max-width:92%;background:#fff;border:.25cqw solid transparent}
+.dcard .ct{font-size:1.2cqw;margin-bottom:.6cqw;opacity:.8}
+.dcard .cb{display:flex;gap:1.2cqw;border-top:1px solid #0002;padding-top:.6cqw}
+.dcard .cf{flex:1}.dcard .cl{font-size:1.5cqw}.dcard .cl span{opacity:.7}
+.dcard .cx{display:flex;flex-direction:column;gap:.5cqw;border-left:1px solid #000;padding-left:1.2cqw;justify-content:space-between}
+.dcard .cbtn{font:inherit;font-size:1.5cqw;padding:.4cqw 1.2cqw;border:.2cqw solid #ccc;border-radius:10px;background:#fff;color:#1a0030;cursor:pointer}
+.dcard .cbtn.on{border-color:#1fa84f;box-shadow:0 0 0 .2cqw #1fa84f55;color:#0b7a33;font-weight:700}
+.dcard .cbtn.no{border-color:#d33;color:#d33}
+.dcard .cbtn:disabled{opacity:.45;cursor:default}
+.dcard.done{border-color:#1fa84f}.dcard.ref{border-color:#d33}
+.dcard .cs{font-size:1.4cqw;font-weight:700;margin-top:.5cqw}
+.dcard input.npw{display:block;width:100%;font:inherit;font-size:1.4cqw;padding:.4cqw .8cqw;margin:.3cqw 0;border:.15cqw solid #ccc;border-radius:8px;color:#1a0030;background:#fff}

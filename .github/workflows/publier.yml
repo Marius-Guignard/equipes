@@ -31,3 +31,27 @@ jobs:
         run: npx electron-builder --linux AppImage deb --x64 --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  android:
+    # fabrique l'APK Android et le met dans la même version (Equipes.apk)
+    needs: construire
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Construire l'APK
+        working-directory: Android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+      - name: Ajouter l'APK à la version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp Android/app/build/outputs/apk/release/app-release.apk Equipes.apk
+          gh release upload "${{ github.ref_name }}" Equipes.apk --clobber

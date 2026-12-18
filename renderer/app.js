@@ -59,11 +59,13 @@ function onMsg(m) {
       if (m.ice && m.ice.length) ICE.iceServers = m.ice;
       token = m.token; me = m.me; meKey = K(me.pre);
       LS.set('token', token); LS.set('pre', me.pre);
+      try { if (window.AndroidBridge) AndroidBridge.save(serverUrl(), me.pre, token); } catch (e) { }
       contacts.clear(); m.contacts.forEach(c => contacts.set(K(c.pre), c));
       calls = m.calls; chats = {}; loggedIn = true; aerr('');
       $('#auth').classList.remove('on');
       if (view == 'conv' && cur && contacts.has(cur)) tx({ type: 'history', with: cur });
       show(view == 'auth' ? 'home' : view);
+      if (window.__inv) { const i = window.__inv; window.__inv = null; if (Date.now() - i.ts < 40000) onRtc(i.from, { t: 'invite', kind: i.kind }, i.name); }
       break;
     }
     case 'contact': { const c = m.contact; const old = contacts.get(K(c.pre)); contacts.set(K(c.pre), Object.assign(old || {}, c)); render(); break; }
@@ -249,6 +251,7 @@ function nouveauMdp(ref) {
 }
 function logout() {
   tx({ type: 'logout', token });
+  try { if (window.AndroidBridge) AndroidBridge.clear(); } catch (e) { }
   LS.del('token'); loggedIn = false; token = null; me = null; cur = null; chats = {}; contacts.clear(); calls = [];
   const w = ws; ws = null; try { w && w.close(); } catch (e) { }
   show('home'); $('#auth').classList.add('on');

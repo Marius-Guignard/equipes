@@ -1,3 +1,2 @@
-// Adresse du serveur d'Équipes. Laisse vide : tu la tapes sur l'écran de connexion
-// (ex. ws://192.168.1.20:8080 = l'adresse du PC qui fait serveur, sur le même wifi).
-window.EQUIPES_CONFIG = { server: '' };
+// Adresse du serveur d'Équipes (en ligne, fonctionne en wifi comme en 4G/5G).
+window.EQUIPES_CONFIG = { server: 'wss://asusmarius.tail3da6b2.ts.net' };

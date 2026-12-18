@@ -88,12 +88,15 @@ const nextPatch = v => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v); return m ? `
   const c = await api('POST', `/repos/${OWNER}/${REPO}/git/commits`, { message: 'Version ' + ver + (notes ? ' : ' + notes : ''), tree: t.sha, parents: [ref.object.sha] });
   await api('PATCH', `/repos/${OWNER}/${REPO}/git/refs/heads/${BRANCH}`, { sha: c.sha });
   console.log('Code envoyé.');
+  // page web de l'appli Android : l'écran d'Équipes sur téléphone se charge depuis GitHub Pages (mis à jour à chaque publication)
+  try { await api('POST', `/repos/${OWNER}/${REPO}/pages`, { source: { branch: BRANCH, path: '/' } }); console.log('Écran Android en ligne : activé.'); }
+  catch (e) { /* déjà activé */ }
 
   await api('POST', `/repos/${OWNER}/${REPO}/releases`, {
     tag_name: 'v' + ver, target_commitish: c.sha, name: 'Équipes ' + ver,
     body: notes || 'Nouvelle version ' + ver, draft: false, prerelease: false
   });
-  console.log('Version v' + ver + ' créée. GitHub fabrique maintenant les installateurs (Windows et Linux)…');
+  console.log('Version v' + ver + ' créée. GitHub fabrique maintenant les installateurs (Windows, Linux et Android)…');
   console.log('Ça prend en général 5 à 10 minutes. Tu peux fermer cette fenêtre : la suite se fait toute seule.\n');
 
   let last = '', fin = false;
