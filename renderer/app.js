@@ -101,14 +101,17 @@ function onMsg(m) {
 }
 
 /* ====== affichage ====== */
+let setSub = '';
 function show(v) {
   view = v;
-  $('#bg').src = v == 'set' ? 'parametres.jpg' : 'accueil.jpg';
+  if (v != 'set') setSub = '';
+  $('#bg').src = v == 'set' && setSub == 'ring' ? 'parametres.jpg' : 'accueil.jpg';
+  $('#spanel').style.display = v == 'set' && setSub != 'ring' ? 'block' : 'none';
   $('#cvpanel').style.display = v == 'conv' ? 'block' : 'none';
   $('#chat').style.display = v == 'conv' && cur ? 'flex' : 'none';
   $('#cpanel').style.display = v == 'contacts' ? 'block' : 'none';
   $('#hpanel').style.display = v == 'calls' || v == 'video' ? 'block' : 'none';
-  $('#setui').style.display = v == 'set' ? 'block' : 'none';
+  $('#setui').style.display = v == 'set' && setSub == 'ring' ? 'block' : 'none';
   $('#q').value = ''; $('#res').style.display = 'none';
   $('#q').placeholder = v == 'calls' || v == 'video' ? 'chercher un appel…' : v == 'conv' || v == 'set' ? 'chercher une discussion…' : 'chercher un contact…';
   if (v == 'conv' && cur) head();
@@ -125,7 +128,7 @@ function render() {
   if (view == 'conv') renderConv();
   else if (view == 'contacts') renderContacts();
   else if (view == 'calls' || view == 'video') renderHist();
-  else if (view == 'set') refreshTones();
+  else if (view == 'set') { if (setSub == 'ring') refreshTones(); else renderSet(); }
 }
 function renderConv() {
   const L = filtered().sort((a, b) => ((b.last || {}).ts || 0) - ((a.last || {}).ts || 0) || full(a).localeCompare(full(b)));
@@ -267,7 +270,7 @@ const act = {
   calls: () => show('calls'), video: () => show('video'), contacts: () => show('contacts'), notifs, home: () => show('home'),
   conv: () => show('conv'), search: () => $('#q').focus(),
   mic: () => { globalMute = !globalMute; $('#micdot').style.display = globalMute ? 'block' : 'none'; toast(globalMute ? 'Micro coupé pour tes prochains appels' : 'Micro activé'); },
-  me: profil, set: () => show('set')
+  me: profil, set: () => { setSub = ''; show('set'); }
 };
 document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { if (loggedIn) act[b.dataset.a](); });
 $('#addc').onclick = addContact;
@@ -375,6 +378,7 @@ function beep(f1, f2) {
   } catch (e) { }
 }
 function ring(k, max) {
+  if (k == 'in' && LS.get('n-appel', '1') == '0') return;
   stopRing(); ringKind = k;
   if (tones[k]) {
     try { aud = new Audio(tones[k]); aud.loop = true; aud.play().catch(() => { }); } catch (e) { }
@@ -382,6 +386,7 @@ function ring(k, max) {
   stopT = setTimeout(stopRing, max * 1000);
 }
 function ringMsg() {
+  if (LS.get('n-msg', '1') == '0') return;
   if (tones.msg) { try { const a = new Audio(tones.msg); a.loop = true; a.play().catch(() => { }); setTimeout(() => { try { a.pause(); } catch (e) { } }, 3000); } catch (e) { } }
   else beep(880, 1100);
 }
@@ -485,7 +490,7 @@ async function startCall(k, kind) {
 const sansAccent = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 const REPONDEURS = { stephan: 'repondeur-stephan.mp3', stephane: 'repondeur-stephan.mp3', sarah: 'repondeur-sarah.mp3', rosalie: 'repondeur-rosalie.mp3' };
 function fichierRepondeur(c) { return c && sansAccent(c.nom) == 'guignard' ? REPONDEURS[sansAccent(c.pre)] || null : null; }
-function aRepondeur(c) { return !!fichierRepondeur(c); }
+function aRepondeur(c) { return !!fichierRepondeur(c) && LS.get('repondeur', '1') != '0'; }
 function repondeur(c) {
   R.state = 'repondeur'; stopRing(); clearInterval(R.tick);
   $('#ctime').textContent = 'Répondeur de ' + full(c);
@@ -617,3 +622,29 @@ $('#f-signup').onsubmit = e => {
     w.appendChild(b);
   });
 })();
+
+/* ====== paramètres : Sonneries, Répondeur, Fond, Compte, Notification ====== */
+const FONDS = [['Violet · rose · turquoise', 'none'], ['Océan', 'hue-rotate(150deg)'], ['Coucher de soleil', 'hue-rotate(-40deg) saturate(1.2)'], ['Forêt', 'hue-rotate(80deg)'], ['Noir et blanc', 'grayscale(1)']];
+function applyFond() { const i = +LS.get('fond', '0'); $('#bg').style.filter = (FONDS[i] || FONDS[0])[1]; }
+function renderSet() {
+  const B = $('#sbody'); const on = k => LS.get(k, '1') != '0';
+  const tg = (k, l) => `<div class="sl"><span>${l}</span><button class="sbt ${on(k) ? '' : 'g'}" data-tg="${k}">${on(k) ? 'Activé' : 'Désactivé'}</button></div>`;
+  let h = '';
+  if (!setSub) {
+    h = '<h2>Paramètres</h2>' + [['ring', '🔔', 'Sonneries'], ['rep', '📞', 'Répondeur'], ['bg', '🎨', 'Fond'], ['acc', '👤', 'Compte'], ['not', '🔕', 'Notification']]
+      .map(x => `<button class="sr" data-s="${x[0]}"><span class="ic">${x[1]}</span><b style="font-weight:500">${x[2]}</b></button>`).join('');
+  } else {
+    h = '<button class="sbt g" data-s="" style="margin-bottom:1cqw">← Paramètres</button>';
+    if (setSub == 'rep') h += '<h2>Répondeur</h2>' + tg('repondeur', 'Répondeur activé') + '<p>Quand personne ne répond, le répondeur de la personne appelée se lance.</p>';
+    else if (setSub == 'bg') h += '<h2>Fond</h2>' + FONDS.map((f, i) => `<button class="sr" data-f="${i}"><span class="ic">${+LS.get('fond', '0') == i ? '✔' : ''}</span><b style="font-weight:500">${f[0]}</b></button>`).join('');
+    else if (setSub == 'acc') h += '<h2>Compte</h2><p><b>' + esc(me.pre + ' ' + me.nom) + '</b></p><button class="sbt" id="sprof">Ouvrir mon profil</button>';
+    else if (setSub == 'not') h += '<h2>Notification</h2>' + tg('n-msg', 'Son des messages') + tg('n-appel', 'Sonnerie des appels');
+  }
+  B.innerHTML = h;
+  B.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { setSub = b.dataset.s; show('set'); });
+  B.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { LS.set(b.dataset.tg, on(b.dataset.tg) ? '0' : '1'); renderSet(); });
+  B.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { LS.set('fond', b.dataset.f); applyFond(); renderSet(); });
+  const sp = $('#sprof'); if (sp) sp.onclick = profil;
+}
+$('#sback').onclick = () => { setSub = ''; show('set'); };
+applyFond();

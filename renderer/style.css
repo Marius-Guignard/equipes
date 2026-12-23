@@ -136,3 +136,13 @@ dialog .r{color:#1a0030;font-size:16px}dialog .av{width:44px;height:44px;font-si
 .dcard.done{border-color:#1fa84f}.dcard.ref{border-color:#d33}
 .dcard .cs{font-size:1.4cqw;font-weight:700;margin-top:.5cqw}
 .dcard input.npw{display:block;width:100%;font:inherit;font-size:1.4cqw;padding:.4cqw .8cqw;margin:.3cqw 0;border:.15cqw solid #ccc;border-radius:8px;color:#1a0030;background:#fff}
+
+#spanel{left:12%;top:18.5%;width:78.3%;height:75.9%;padding:2cqw 3cqw;overflow:auto}
+#spanel h2{font-size:3.6cqw;margin-bottom:1.2cqw}
+.sr{display:flex;align-items:center;gap:1.6cqw;width:100%;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;border-radius:1cqw;padding:.9cqw .6cqw;font-size:2.2cqw}
+.sr:hover{background:#ffffff30}
+.sr .ic{width:4.2cqw;height:4.2cqw;border-radius:22%;background:#fff;display:grid;place-items:center;font-size:2.2cqw;flex:none}
+.sl{display:flex;align-items:center;gap:1.4cqw;margin:1cqw 0;font-size:1.9cqw}.sl span{flex:1}
+.sbt{border:0;border-radius:1cqw;background:#f22b5b;color:#fff;font:inherit;font-size:1.6cqw;padding:.6cqw 1.4cqw;cursor:pointer}
+.sbt.g{background:#7a5a8a}
+#sback{position:absolute;left:13%;top:19.5%;z-index:3}

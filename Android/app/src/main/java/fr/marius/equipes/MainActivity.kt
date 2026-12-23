@@ -124,6 +124,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         web.addJavascriptInterface(Bridge(), "AndroidBridge")
+        // relance le service d'appels si on est déjà connecté
+        try {
+            val sp0 = getSharedPreferences("eq", Context.MODE_PRIVATE)
+            if (sp0.getString("token", null) != null) ConnexionService.demarrer(this)
+        } catch (e: Exception) { }
+        // Android 14+ : autorisation des appels plein écran
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                val nm0 = getSystemService(android.app.NotificationManager::class.java)
+                if (!nm0.canUseFullScreenIntent())
+                    startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:$packageName")))
+            }
+        } catch (e: Exception) { }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
         try {

@@ -53,6 +53,8 @@ class ConnexionService : Service() {
         ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
         ch.enableVibration(true)
+        ch.vibrationPattern = longArrayOf(0, 800, 600, 800, 600)
+        ch.setBypassDnd(true)
         ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         nm.createNotificationChannel(ch)
         val n = NotificationCompat.Builder(this, CANAL_SERVICE)
@@ -118,6 +120,7 @@ class ConnexionService : Service() {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setFullScreenIntent(pi, true).setContentIntent(pi)
             .setOngoing(true).setAutoCancel(true).setTimeoutAfter(30000).build()
+        n.flags = n.flags or Notification.FLAG_INSISTENT
         getSystemService(NotificationManager::class.java).notify(ID_APPEL, n)
         // ouvre directement l'appli (autorisé quand l'appli a un service au premier plan sur beaucoup de téléphones)
         try { startActivity(i) } catch (e: Exception) { }
