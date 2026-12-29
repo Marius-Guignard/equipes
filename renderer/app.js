@@ -467,8 +467,27 @@ function makePC() {
     }
     if (e.track.kind == 'video') $('#rt').classList.add('v');
   };
-  pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState) && R.state == 'connected') cleanup('Appel interrompu.'); };
+  R.offerer = false;
+  pc.onconnectionstatechange = () => {
+    if (R.state != 'connected' || R.pc !== pc) return;
+    const s = pc.connectionState;
+    if (s == 'closed') { cleanup('Appel interrompu.'); return; }
+    if (s == 'disconnected' || s == 'failed') {
+      clearTimeout(R.rst); R.rst = setTimeout(relancerIce, s == 'failed' ? 0 : 2000);
+      clearTimeout(R.dead); R.dead = setTimeout(() => { if (R.state == 'connected' && R.pc === pc && ['failed', 'disconnected'].includes(pc.connectionState)) cleanup('Appel interrompu.'); }, 25000);
+    } else if (s == 'connected') { clearTimeout(R.dead); }
+  };
 }
+/* changement de réseau (wifi <-> 4G) : on relance la connexion de l'appel sans le couper */
+async function relancerIce() {
+  if (R.state != 'connected' || !R.pc) return;
+  if (R.offerer) {
+    try { const o = await R.pc.createOffer({ iceRestart: true }); await R.pc.setLocalDescription(o); tx({ type: 'rtc', to: R.peer, data: { t: 'offer', sdp: R.pc.localDescription } }); } catch (e) { }
+  } else tx({ type: 'rtc', to: R.peer, data: { t: 'restart' } });
+}
+function reseauChange() { [1500, 5000, 12000].forEach(ms => setTimeout(() => { if (R.state == 'connected' && R.pc && R.pc.connectionState != 'connected') relancerIce(); }, ms)); setTimeout(relancerIce, 800); }
+window.addEventListener('online', reseauChange);
+try { if (navigator.connection) navigator.connection.addEventListener('change', reseauChange); } catch (e) { }
 async function startCall(k, kind) {
   if (!loggedIn || !k) return;
   if (R.state != 'idle') { toast('Tu es déjà en appel.'); return; }
@@ -537,13 +556,14 @@ async function onRtc(from, d, name) {
   switch (d.t) {
     case 'accept':
       if (R.state != 'calling') return;
-      connected(); makePC();
+      connected(); makePC(); R.offerer = true;
       { const o = await R.pc.createOffer(); await R.pc.setLocalDescription(o); tx({ type: 'rtc', to: from, data: { t: 'offer', sdp: R.pc.localDescription } }); }
       break;
     case 'offer':
       await R.pc.setRemoteDescription(d.sdp); await flush();
       { const a = await R.pc.createAnswer(); await R.pc.setLocalDescription(a); tx({ type: 'rtc', to: from, data: { t: 'answer', sdp: R.pc.localDescription } }); }
       break;
+    case 'restart': if (R.offerer) relancerIce(); break;
     case 'answer': if (R.pc) { await R.pc.setRemoteDescription(d.sdp); await flush(); } break;
     case 'ice': if (R.pc && R.pc.remoteDescription) { try { await R.pc.addIceCandidate(d.c); } catch (e) { } } else R.pending.push(d.c); break;
     case 'refuse': cleanup('Appel refusé.'); break;

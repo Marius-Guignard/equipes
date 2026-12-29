@@ -10,6 +10,11 @@ const PORT = +process.env.PORT || 8080;
 // Relais d'appels (TURN) facultatif : variables TURN_URLS (séparées par des virgules), TURN_USER, TURN_PASS
 const ICE_SERVERS = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 if (process.env.TURN_URLS) ICE_SERVERS.push({ urls: process.env.TURN_URLS.split(',').map(x => x.trim()).filter(Boolean), username: process.env.TURN_USER || '', credential: process.env.TURN_PASS || '' });
+// ou un fichier turn.json à côté de server.js : {"urls":["turn:...","turns:..."],"username":"...","credential":"..."}
+try {
+  const t = JSON.parse(fs.readFileSync(path.join(__dirname, 'turn.json'), 'utf8'));
+  if (t && t.urls && t.urls.length) ICE_SERVERS.push({ urls: [].concat(t.urls), username: t.username || '', credential: t.credential || '' });
+} catch (e) { /* pas de relais configuré */ }
 const FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 
 // Fichiers envoyés (moins de 4 Go chacun), gardés sur le disque du serveur
@@ -209,10 +214,20 @@ function handle(ws, m, ip) {
       return attach(ws, u, token);
     }
     case 'demande': return demande(ws, m, ip);
+    case 'cxlogin': {   // Cubix : connexion par prénom seulement (accès limité à Cubix : pas de messages Équipes)
+      if (blocked(ip)) return send(ws, { type: 'error', msg: 'Trop d’essais, réessaie dans une minute.' });
+      const u = db.users[K(m.pre)];
+      if (!u) { addFail(ip); return send(ws, { type: 'error', msg: 'Compte non existant.' }); }
+      const k = K(u.pre); ws.k = k; ws.cxOnly = true;
+      if (!online.has(k)) online.set(k, new Set());
+      online.get(k).add(ws);
+      return send(ws, { type: 'init', ice: ICE_SERVERS, me: { pre: u.pre }, contacts: [], calls: [] });
+    }
     case 'login': {
       if (blocked(ip)) return send(ws, { type: 'error', msg: 'Trop d’essais, réessaie dans une minute.' });
       const u = db.users[K(m.pre)];
-      if (!u || !same(u.hash, hashPw(m.pw || '', u.salt))) { addFail(ip); return send(ws, { type: 'error', msg: 'Prénom ou mot de passe incorrect.' }); }
+      if (!u) { addFail(ip); return send(ws, { type: 'error', msg: 'Compte non existant.' }); }
+      if (!same(u.hash, hashPw(m.pw || '', u.salt))) { addFail(ip); return send(ws, { type: 'error', msg: 'Mot de passe incorrect.' }); }
       const token = rid();
       u.tokens = (u.tokens || []).concat(sha(token)).slice(-5); save();
       return attach(ws, u, token);
@@ -228,6 +243,7 @@ function handle(ws, m, ip) {
   if (!k) return;
   const u = db.users[k];
   if (!u) return;
+  if (ws.cxOnly && !['cx', 'cxhere', 'cxwho'].includes(m.type)) return;   // session Cubix : rien d'autre
 
   switch (m.type) {
     case 'logout': {
@@ -321,6 +337,22 @@ function handle(ws, m, ip) {
       u.read = u.read || {}; u.read[K(m.with)] = Date.now(); save();
       break;
     }
+    case 'cxhere': { ws.cubix = true; break; }   // ce socket joue à Cubix
+    case 'cxwho': {   // tous les comptes existants, avec leur état (Cubix / en ligne / hors ligne)
+      const list = [];
+      for (const ok in db.users) {
+        if (ok === k) continue;
+        let c = false; const set = online.get(ok); if (set) for (const w of set) if (w.cubix) c = true;
+        list.push({ k: ok, pre: db.users[ok].pre, st: c ? 'cubix' : (set && set.size ? 'ligne' : 'hors') });
+      }
+      return send(ws, { type: 'cxlist', list });
+    }
+    case 'cx': {   // Cubix : simple relais entre joueurs connectés (invitation, positions, blocs, voix)
+      const to = K(m.to);
+      if (!to || to === k || !db.users[to]) return send(ws, { type: 'cx', from: to, data: { t: 'noaccount' } });
+      if (!online.has(to)) return send(ws, { type: 'cx', from: to, data: { t: 'offline' } });
+      return sendTo(to, { type: 'cx', from: k, name: u.pre, data: m.data });
+    }
     case 'rtc': {
       const to = K(m.to), tu = db.users[to], d = m.data || {};
       if (!tu || to === k) return;
@@ -353,7 +385,7 @@ function dropFile(id) {
 }
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'x-user, x-token, x-name, content-type');
 }
 function jr(res, code, o) {
@@ -433,6 +465,39 @@ function handleDownload(req, res, id, url) {
   });
 }
 
+// ---------- Adresse du serveur (page d'accueil + publication) ----------
+const ADR_FILE = path.join(path.dirname(FILE), 'adresse.json');
+function lanAddrs() {
+  const out = [], ifs = require('os').networkInterfaces();
+  for (const n in ifs) for (const i of ifs[n]) if (i.family === 'IPv4' && !i.internal) out.push('ws://' + i.address + ':' + PORT);
+  const rank = a => /\/\/192\.168\./.test(a) ? 0 : /\/\/(10|172\.(1[6-9]|2\d|3[01]))\./.test(a) ? 1 : /\/\/100\./.test(a) ? 3 : 2;   // réseau local d'abord, Tailscale (100.x) en dernier
+  return out.sort((a, b) => rank(a) - rank(b));
+}
+function adrGet() {
+  try { const a = JSON.parse(fs.readFileSync(ADR_FILE, 'utf8').replace(/^\uFEFF/, '')); if (a && a.ws) return Object.assign(a, { alts: lanAddrs() }); } catch (e) {}
+  const l = lanAddrs(); return { ws: l[0] || ('ws://localhost:' + PORT), auto: true, t: 0, alts: l };
+}
+function adrSet(w, auto) { const a = { ws: w, t: Date.now() }; if (auto) a.auto = true; fs.writeFileSync(ADR_FILE, JSON.stringify(a)); return a; }
+function localReq(req) { const a = String(req.socket.remoteAddress || ''); return /^(::1|127\.|::ffff:127\.|::ffff:192\.168\.|::ffff:10\.|192\.168\.|10\.|::ffff:172\.(1[6-9]|2\d|3[01])\.|172\.(1[6-9]|2\d|3[01])\.|100\.)/.test(a); }
+function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function adrPage(req) {
+  const a = adrGet(), lan = lanAddrs();
+  const host = String(req.headers.host || '');
+  const secure = String(req.headers['x-forwarded-proto'] || '') === 'https';
+  const guess = secure ? 'wss://' + host : a.ws;
+  return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Serveur Équipes</title>' +
+  '<style>body{font:16px system-ui;background:#14213d;color:#fff;max-width:640px;margin:40px auto;padding:0 16px}h1{margin:0 0 4px}' +
+  '.box{background:#1f3159;border-radius:12px;padding:16px;margin:16px 0}.big{font:700 22px monospace;word-break:break-all;color:#7fe0a0}' +
+  'input{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:0;font:16px monospace;margin:8px 0}' +
+  'button{background:#3b82f6;color:#fff;border:0;border-radius:8px;padding:12px 18px;font:600 16px system-ui;cursor:pointer}small{opacity:.75}</style>' +
+  '<h1>Serveur Équipes en marche ✅</h1><small>Cubix, Équipes et les sites lisent cette adresse tout seuls.</small>' +
+  '<div class="box">Adresse publiée :<div class="big" id="cur">' + esc(a.ws) + '</div><small id="when">' + (a.t ? 'Publiée le ' + new Date(a.t).toLocaleString('fr-FR') : 'Détectée automatiquement (réseau local)') + '</small></div>' +
+  '<div class="box"><b>Publier l’adresse</b><br><small>Mets l’adresse que les autres doivent utiliser (ex. wss://mon-pc.ts.net pour Internet).' + (lan.length ? ' Réseau local : ' + esc(lan.join(' · ')) : '') + '</small>' +
+  '<input id="w" value="' + esc(guess) + '"><button onclick="pub()">📡 Publier l’adresse</button> <small id="msg"></small></div>' +
+  '<script>async function pub(){const w=document.getElementById("w").value.trim();const r=await fetch("/adresse",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({ws:w})});const j=await r.json();' +
+  'document.getElementById("msg").textContent=r.ok?"Publiée ✔":(j.msg||"Erreur");if(r.ok){document.getElementById("cur").textContent=j.ws;document.getElementById("when").textContent="Publiée à l’instant"}}</script>';
+}
+
 const server = http.createServer((req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
@@ -442,8 +507,18 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && url.pathname === '/acces') return jr(res, 200, { users: db.acces });
   const m = /^\/file\/([a-f0-9]{32})$/.exec(url.pathname);
   if (req.method === 'GET' && m) return handleDownload(req, res, m[1], url);
-  res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
-  res.end('Serveur Équipes en marche.');
+  if (req.method === 'GET' && url.pathname === '/adresse') return jr(res, 200, adrGet());
+  if (req.method === 'POST' && url.pathname === '/adresse') {
+    if (!localReq(req)) return jr(res, 403, { msg: 'Publication réservée au réseau local.' });
+    let b = ''; req.on('data', d => { b += d; if (b.length > 2000) req.destroy(); });
+    return req.on('end', () => {
+      let w = ''; try { w = String(JSON.parse(b).ws || '').trim(); } catch (e) {}
+      if (!/^wss?:\/\/[^\s\/]+(:\d+)?\/?$/i.test(w)) return jr(res, 400, { msg: 'Adresse invalide (ws://… ou wss://…).' });
+      jr(res, 200, adrSet(w.replace(/\/$/, '')));
+    });
+  }
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  res.end(adrPage(req));
 });
 server.requestTimeout = 0;   // les gros envois peuvent durer longtemps
 server.timeout = 0;
@@ -462,7 +537,7 @@ wss.on('connection', (ws, req) => {
     const set = online.get(k);
     if (set) { set.delete(ws); if (!set.size) {
       online.delete(k);
-      broadcast({ type: 'presence', pre: k, online: false });
+      if (!ws.cxOnly) broadcast({ type: 'presence', pre: k, online: false });
       for (const [pk, e] of [...active]) {
         if (e.from === k || e.to === k) { finishCall(e, e.from === k ? 'cancelled' : 'missed'); sendTo(e.from === k ? e.to : e.from, { type: 'rtc', from: k, data: { t: 'end' } }); }
       }
@@ -487,4 +562,33 @@ setInterval(() => {
   for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); }
 }, 30000);
 
-server.listen(PORT, () => console.log('Serveur Équipes prêt sur le port ' + PORT));
+function adrBanner() {
+  const a = adrGet();
+  console.log('\n==================================================');
+  console.log('  SERVEUR ÉQUIPES — port ' + PORT);
+  console.log('  Adresse publiée : ' + a.ws + (a.t ? '' : '  (détectée automatiquement)'));
+  const l = lanAddrs(); if (l.length) console.log('  Réseau local    : ' + l.join('  '));
+  console.log('  Cubix, Équipes et les sites la lisent tout seuls.');
+  console.log('  Touches :  1 = publier l\'adresse affichée');
+  console.log('             2 = publier une autre adresse (ex. wss://mon-pc.ts.net)');
+  console.log('==================================================\n');
+}
+server.listen(PORT, () => {
+  console.log('Serveur Équipes prêt sur le port ' + PORT);
+  { let old = null; try { old = JSON.parse(fs.readFileSync(ADR_FILE, 'utf8').replace(/^\uFEFF/, '')); } catch (e) {}
+    if (!old || old.auto || /\/\/100\./.test(old.ws || '')) { try { adrSet(lanAddrs()[0] || ('ws://localhost:' + PORT), true); } catch (e) {} } }   // publication automatique au démarrage (réseau local en priorité)
+  adrBanner();
+  if (!process.stdin.isTTY) return;
+  const rl = require('readline').createInterface({ input: process.stdin });
+  let mode = '';
+  rl.on('line', ln => {
+    const t = ln.trim();
+    if (mode === 'saisie') {
+      mode = '';
+      if (!/^wss?:\/\/[^\s\/]+(:\d+)?\/?$/i.test(t)) { console.log('Adresse invalide (ws://… ou wss://…).'); return; }
+      adrSet(t.replace(/\/$/, '')); console.log('✔ Adresse publiée : ' + t); return adrBanner();
+    }
+    if (t === '1') { const a = adrSet(adrGet().ws); console.log('✔ Adresse publiée : ' + a.ws); adrBanner(); }
+    else if (t === '2') { mode = 'saisie'; console.log('Tape l\'adresse puis Entrée :'); }
+  });
+});
